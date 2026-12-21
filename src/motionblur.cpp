@@ -80,7 +80,7 @@ static const char *SECTION = "MotionBlur";
 struct settings
 {
     std::atomic<bool> enabled{true};
-    std::atomic<int> quality{0},lens{0}, ca{0};
+    std::atomic<int> quality{0},lens{0},lr{100},lq{1}, ca{0};
     std::atomic<float> strength{1.0f}; // 0..1, 1 is the game's top setting
     std::atomic<float> scale{1.0f};    // 0..1, 1 is the game's top setting; multiplies the strength
     std::atomic<float> limit{ACMB_DEFAULT_LIMIT / 100.0f};   // longest blur, fraction of the screen height: 1, 2 or 3%
@@ -100,7 +100,7 @@ static void load_settings()
     reshade::get_config_value(nullptr, SECTION, "MotionBlurQuality", quality);
     reshade::get_config_value(nullptr, SECTION, "ChromaticAberration", ca);
     g_settings.quality=std::clamp(quality,0,1);
-    int lens=0;reshade::get_config_value(nullptr,SECTION,"PeripheralDefocus",lens);g_settings.lens=std::clamp(lens,0,100);
+    int lr=100,lq=1;reshade::get_config_value(nullptr,SECTION,"LensRadius",lr);reshade::get_config_value(nullptr,SECTION,"LensQuality",lq);g_settings.lr=std::clamp(lr,0,150);g_settings.lq=lq!=0;int lens=0;reshade::get_config_value(nullptr,SECTION,"PeripheralDefocus",lens);g_settings.lens=std::clamp(lens,0,100);
     g_settings.ca=std::clamp(ca,0,100);
     g_settings.enabled = enabled != 0;
     g_settings.strength = float(std::clamp(strength, 0, 100)) / 100.0f;
@@ -870,7 +870,7 @@ static void blur_texture(ID3D11DeviceContext *ctx, ID3D11Texture2D *tex, DXGI_FO
                                  float(g_layout.prev_vec),
                                  float(g_layout.depth_vec),
                                  0.0f,
-                                 float(g_settings.ca.load()+256*g_settings.lens.load()),
+                                 float(g_settings.ca.load()+256*g_settings.lens.load()+(g_settings.lens.load()?32768*g_settings.lr.load()+8388608*g_settings.lq.load():0)),
                                  g_depth ? 1.0f : 0.0f};
     D3D11_MAPPED_SUBRESOURCE mapped = {};
     if (FAILED(ctx->Map(g_cb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
@@ -1107,7 +1107,7 @@ static void draw_window(effect_runtime *)
         g_settings.quality=quality;
         reshade::set_config_value(nullptr,SECTION,"MotionBlurQuality",quality);
     }
-    int lens=g_settings.lens.load();if(ImGui::SliderInt("Peripheral defocus (%)",&lens,0,100)){g_settings.lens=lens;reshade::set_config_value(nullptr,SECTION,"PeripheralDefocus",lens);}
+    int lr=g_settings.lr.load(),lq=g_settings.lq.load();if(ImGui::SliderInt("Defocus radius (%)",&lr,0,150)){g_settings.lr=lr;reshade::set_config_value(nullptr,SECTION,"LensRadius",lr);}if(ImGui::Combo("Defocus quality",&lq,"Performance (8)\0Quality (16)\0")){g_settings.lq=lq;reshade::set_config_value(nullptr,SECTION,"LensQuality",lq);}int lens=g_settings.lens.load();if(ImGui::SliderInt("Peripheral defocus (%)",&lens,0,100)){g_settings.lens=lens;reshade::set_config_value(nullptr,SECTION,"PeripheralDefocus",lens);}
     if(ImGui::SliderInt("Chromatic aberration",&ca,0,100,"%d%%")){
         g_settings.ca=ca;
         reshade::set_config_value(nullptr,SECTION,"ChromaticAberration",ca);

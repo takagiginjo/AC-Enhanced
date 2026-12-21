@@ -105,13 +105,16 @@ bool sky_motion(float2 uv, out float2 m)
     m = uv - prev_uv;
     return all(isfinite(m));
 }
+float3 defocus2(float2 uv,float3 c){uint tw,th;source.GetDimensions(tw,th);float2 Size=float2(tw,th);float Lens=fmod(floor(layout1.z/256),128.0)*.01;float LR=fmod(floor(layout1.z/32768),256.0)*.01;float LQ=floor(layout1.z/8388608);if(Lens>0 && LR>0){float k=smoothstep(.30,.68,length(uv-.5));if(k>0){float3 accLens=c*1.5;float2 halfTex=.5/Size;int taps=LQ>.5?16:8;
+[loop] for(int j=0;j<taps;j++){float a=(j%8)*.78539816+(j>=8?.39269908:0.0);float2 off=float2(cos(a),sin(a))*2.8*k*LR*(j>=8?1.0:.52)/Size;accLens+=source.SampleLevel(linear_clamp,clamp(uv+off,halfTex,1-halfTex),0).rgb*(j>=8?.45:1.0);}
+c=lerp(c,accLens/(taps==16?13.1:9.5),.65*k*Lens);}}return c;}
 float3 disperse(float2 uv,float3 center){
     if(layout1.z<=0.0)return center;
-    float2 r=uv-0.5;float lens=floor(layout1.z/256)*.01;float ca=fmod(layout1.z,256.0)*.01;if(ca>0){
+    float2 r=uv-0.5;float ca=fmod(layout1.z,256.0)*.01;if(ca>0){
     float2 o=r*dot(r,r)*(0.006*ca);
     center.r=source.SampleLevel(linear_clamp,saturate(uv+o),0).r;
     center.b=source.SampleLevel(linear_clamp,saturate(uv-o),0).b;
-    }float3 c=center;uint tw,th;source.GetDimensions(tw,th);if(lens>0){float k=smoothstep(.30,.68,length(uv-.5));float2 d=1.8*k*lens/float2(tw,th);if(k>0)c=lerp(c,.25*(source.SampleLevel(linear_clamp,saturate(uv+d),0).rgb+source.SampleLevel(linear_clamp,saturate(uv+(-d)),0).rgb+source.SampleLevel(linear_clamp,saturate(uv+float2(d.x,-d.y)),0).rgb+source.SampleLevel(linear_clamp,saturate(uv+float2(-d.x,d.y)),0).rgb),.65*k);}return c;
+    }return center;
 }
 float depth_at(float2 uv,uint2 dim){
     return depth_tex.Load(int3(clamp(int2(uv*float2(dim)),int2(0,0),int2(dim)-1),0)).x;
@@ -185,7 +188,7 @@ void main(uint3 id : SV_DispatchThreadID)
     // Less than a pixel of motion: nothing to blur.
     if (len * float(height) < 1.0)
     {
-        target[id.xy] = float4(disperse(uv,here.rgb),here.a);
+        target[id.xy] = float4(defocus2(uv,disperse(uv,here.rgb)),here.a);
         return;
     }
 
@@ -216,5 +219,5 @@ void main(uint3 id : SV_DispatchThreadID)
         total+=w;
     }
     float3 color=sum/total;
-    target[id.xy]=float4(max(0.0,color),here.a);
+    target[id.xy]=float4(defocus2(uv,max(0.0,color)),here.a);
 }
