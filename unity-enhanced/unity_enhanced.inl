@@ -214,7 +214,9 @@ static void apply(effect_runtime* rt,ID3D11DeviceContext* ctx,resource_view targ
  if(do_grade){
   ctx->OMSetRenderTargets(0,nullptr,nullptr);ID3D11ShaderResourceView* nulls[4]={};ctx->PSSetShaderResources(0,4,nulls);
   if(do_blur)ctx->CopySubresourceRegion(scratch.Get(),0,0,0,0,tex.Get(),src_sub,nullptr);
-  bleak::pixel(ctx,d.Get(),color.Get(),out,w,h,wide(g_root+"BleakLondon.rgba"));
+  bool grade_ok=bleak::pixel(ctx,d.Get(),color.Get(),out,width,height,wide(g_root+"BleakLondon.rgba"));
+  static int prev_grade=-1;int state=(grade_ok?1:0)+(bleak::atlas.Get()?2:0);
+  if(state!=prev_grade){prev_grade=state;logf("Unity grade draw=%d atlas=%d error=%s",int(grade_ok),int(bleak::atlas.Get()!=nullptr),bleak::grade_error);}
  }
  ctx->ClearState();
  if(!reported){reported=true;logf("Unity Enhanced: optimized post-DLAA blur executed %ux%u",width,height);}

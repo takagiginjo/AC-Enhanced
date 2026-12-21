@@ -69,6 +69,7 @@ c=lerp(c,accLens/(taps==16?13.1:9.5),.65*k*Lens);}}
 float4 PS(float4 pos:SV_Position):SV_Target{return grade(pos.xy/Size);}
 [numthreads(8,8,1)] void CS(uint3 id:SV_DispatchThreadID){if(any(id.xy>=uint2(Size)))return;Dest[id.xy]=grade((id.xy+.5)/Size);}
 )HLSL";
+static char grade_error[512]={};
 static bool prepare(ID3D11Device*d,const std::wstring&path,bool compute){
  if(device.Get()!=d){reset();device=d;}
  if(!atlas&&!attempted){
@@ -80,11 +81,11 @@ static bool prepare(ID3D11Device*d,const std::wstring&path,bool compute){
    }
   }
  }
- if(!atlas&&intensity.load()>0)return false;
+ // params disables LUT only when atlas unavailable.
  if(!sampler){D3D11_SAMPLER_DESC sd{};sd.Filter=D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT;sd.AddressU=sd.AddressV=sd.AddressW=D3D11_TEXTURE_ADDRESS_CLAMP;sd.ComparisonFunc=D3D11_COMPARISON_NEVER;sd.MaxLOD=D3D11_FLOAT32_MAX;if(FAILED(d->CreateSamplerState(&sd,&sampler)))return false;}
  if(!constants){D3D11_BUFFER_DESC bd{};bd.ByteWidth=80;bd.Usage=D3D11_USAGE_DEFAULT;bd.BindFlags=D3D11_BIND_CONSTANT_BUFFER;if(FAILED(d->CreateBuffer(&bd,nullptr,&constants)))return false;}
  if((compute&&!cs)||(!compute&&!ps)){ComPtr<ID3DBlob> blob,err;HRESULT hr=D3DCompile(source,strlen(source),"BleakLondon",nullptr,nullptr,compute?"CS":"PS",compute?"cs_5_0":"ps_5_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,&blob,&err);
- if(FAILED(hr)){if(err)OutputDebugStringA((const char*)err->GetBufferPointer());return false;}
+ if(FAILED(hr)){if(err) snprintf(grade_error,sizeof grade_error,"%.500s",(const char*)err->GetBufferPointer());if(err)OutputDebugStringA((const char*)err->GetBufferPointer());return false;}
  if(compute){if(FAILED(d->CreateComputeShader(blob->GetBufferPointer(),blob->GetBufferSize(),nullptr,&cs)))return false;}
  else if(FAILED(d->CreatePixelShader(blob->GetBufferPointer(),blob->GetBufferSize(),nullptr,&ps)))return false;}
  return true;
