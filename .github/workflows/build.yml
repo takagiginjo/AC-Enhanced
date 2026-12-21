@@ -1,0 +1,41 @@
+name: Build Addon
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Fetch Missing Dependencies & Configure
+        shell: pwsh
+        run: |
+          if (Test-Path "acvdlss-main/CMakeLists.txt") { cd acvdlss-main }
+          
+          Write-Host "--- Checking CMakeLists.txt ---"
+          Get-Content CMakeLists.txt
+          
+          # Clone ReShade into deps/reshade if missing
+          if (-not (Test-Path "deps/reshade/examples/utils/descriptor_tracking.cpp")) {
+            New-Item -ItemType Directory -Force -Path deps | Out-Null
+            git clone --depth 1 https://github.com/crosire/reshade.git deps/reshade
+          }
+          
+          cmake -B build -A x64
+
+      - name: Build Release
+        shell: pwsh
+        run: |
+          if (Test-Path "acvdlss-main/CMakeLists.txt") { cd acvdlss-main }
+          cmake --build build --config Release
+
+      - name: Upload Compiled Addon
+        uses: actions/upload-artifact@v4
+        with:
+          name: acvdlss-build
+          path: |
+            **/build/Release/*.addon64
+            **/build/Release/*.dll
