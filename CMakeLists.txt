@@ -39,7 +39,7 @@ add_library(acvdlss SHARED
 target_include_directories(acvdlss PRIVATE
     deps/reshade/include
     deps/reshade/examples/utils
-    deps/imgui
+    deps/reshade/deps/imgui
     deps/dlss/include
     ${CMAKE_CURRENT_BINARY_DIR}/shaders)
 target_link_libraries(acvdlss PRIVATE d3d12 dxgi shell32 ole32 version
