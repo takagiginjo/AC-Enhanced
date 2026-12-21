@@ -1,0 +1,102 @@
+name: Black Flag Resynced Atmosphere v0.6 EXP
+on:
+  push:
+    branches: [black-flag-resynced]
+    paths: ['blackflag-atmosphere/**', '.github/workflows/blackflag-atmosphere.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: ReShade SDK
+        run: |
+          git clone --depth 1 --branch v6.8.0 https://github.com/crosire/reshade.git blackflag-atmosphere/deps/reshade
+          git -C blackflag-atmosphere/deps/reshade submodule update --init --depth 1 deps/imgui
+      - name: Microsoft DXC SDK
+        shell: pwsh
+        run: |
+          $v = '1.8.2505.32'
+          Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.dxc/$v/microsoft.direct3d.dxc.$v.nupkg" -OutFile dxc.zip
+          Expand-Archive dxc.zip dxc-sdk
+          $header = Get-ChildItem dxc-sdk -Recurse -Filter dxcapi.h | Select-Object -First 1
+          if (!$header) { throw 'DXC header missing' }
+          "DXC_INCLUDE=$($header.Directory.FullName)" >> $env:GITHUB_ENV
+      - name: Build
+        shell: pwsh
+        run: |
+          cmake -S blackflag-atmosphere -B build-atmosphere -A x64 "-DDXC_INCLUDE=$env:DXC_INCLUDE"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build-atmosphere --config Release
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package/BlackFlagAtmosphere-DXC | Out-Null
+          Copy-Item build-atmosphere/Release/*.addon64 package/
+          foreach ($name in 'dxcompiler.dll','dxil.dll') {
+            $dll = Get-ChildItem dxc-sdk -Recurse -Filter $name | Where-Object FullName -Match '[/\\]x64[/\\]' | Select-Object -First 1
+            if (!$dll) { throw "Missing x64 $name" }
+            Copy-Item $dll.FullName package/BlackFlagAtmosphere-DXC/
+          }
+          Get-ChildItem dxc-sdk -Recurse -File | Where-Object Name -Match 'license|notice|thirdparty' | ForEach-Object { Copy-Item $_.FullName package/BlackFlagAtmosphere-DXC/ -Force }
+          Copy-Item blackflag-atmosphere/README.md package/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlackFlagResynced-NativeEffects-v0.6-EXP
+          path: package/
+          if-no-files-found: error
+
+  color:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: clshortfuse/renodx
+          ref: e691f0d015c06cb155d6892773a938a2e4458b33
+          path: renodx-src
+          submodules: recursive
+      - name: Apply source-only grading port
+        run: python blackflag-atmosphere/port_renodx.py renodx-src
+      - name: Set up shader compiler tools
+        working-directory: renodx-src
+        shell: pwsh
+        run: .\scripts\setup-dev-env.ps1 -Update -Tools dxc,slang,glslang
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64
+      - name: Configure RenoDX dependency
+        working-directory: renodx-src
+        run: cmake --preset vs-x64
+      - name: Build only Black Flag color module
+        working-directory: renodx-src
+        run: cmake --build --preset vs-x64-release --target asscreedblackflagresynced --parallel 4
+      - name: Package color module and license
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force color-package | Out-Null
+          $binary = Get-ChildItem renodx-src/build.vs -Recurse -Filter renodx-asscreedblackflagresynced.addon64 | Select-Object -First 1
+          if (!$binary) { throw 'Color addon missing' }
+          Copy-Item $binary.FullName color-package/01-ACBlackFlagResynced-Color.addon64
+          Copy-Item renodx-src/LICENSE color-package/RenoDX-LICENSE.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlackFlagResynced-Color-v0.6-EXP
+          path: color-package/
+          if-no-files-found: error
+  combined:
+    needs: [native, color]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: BlackFlagResynced-*-v0.6-EXP
+          path: package/
+          merge-multiple: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlackFlagResynced-Atmosphere-v0.6-EXPERIMENTAL
+          path: package/
+          if-no-files-found: error
