@@ -32,7 +32,7 @@ s = replace_once(s, "  float custom_bloom;", """  float custom_bloom;
   float custom_exposure;
   float custom_ca;
   float custom_vignette;
-  float padding0;
+  float custom_defocus;
   float padding1;
   float padding2;""")
 s = replace_once(s, "#define CUSTOM_BLOOM shader_injection.custom_bloom", """#define CUSTOM_BLOOM shader_injection.custom_bloom
@@ -43,6 +43,21 @@ p = game / "PS_HDRLightingApply_0x0C178D3A.ps_6_0.hlsl"
 s = p.read_text()
 old = "  _20 = t0_space2.SampleLevel(s0_space99, float2(TEXCOORD.x, TEXCOORD.y), 0.0f);"
 s = replace_once(s, old, old + """
+  [branch] if(shader_injection.custom_defocus>0.f){
+    float2 lensUV=TEXCOORD.xy;
+    float lensK=smoothstep(.30f,.68f,length(lensUV-.5f));
+    [branch] if(lensK>0.f && all(lensUV>0.f) && all(lensUV<1.f)){
+      uint lw,lh; t0_space2.GetDimensions(lw,lh);
+      float2 invSize=1.f/max(float2(lw,lh),1.f);
+      float2 deltaUV=min(1.8f*lensK*saturate(shader_injection.custom_defocus)*invSize,max(0.f,min(lensUV,1.f-lensUV)-.5f*invSize));
+      float2 mirrored=float2(deltaUV.x,-deltaUV.y);
+      float3 softColor=.25f*(t0_space2.SampleLevel(s0_space99,lensUV+deltaUV,0.f).rgb+
+        t0_space2.SampleLevel(s0_space99,lensUV-deltaUV,0.f).rgb+
+        t0_space2.SampleLevel(s0_space99,lensUV+mirrored,0.f).rgb+
+        t0_space2.SampleLevel(s0_space99,lensUV-mirrored,0.f).rgb);
+      if(all(isfinite(softColor)) && all(softColor>=0.f)) _20.rgb=lerp(_20.rgb,softColor,.65f*lensK);
+    }
+  }
   // Guarded radial dispersion: retain the native center sample and only
   // apply small finite chromatic residuals. Never replace entire channels
   // from a neighbor (invalid pixels / packed regions caused green bands).
@@ -128,6 +143,7 @@ new = [
     slider("ColorGradeExposure", "custom_exposure", 100, 200, "Color Grading", "Exposure (%)", "Scene-linear exposure before the native tone map."),
     *retained,
     slider("FxVignette", "custom_vignette", 100, 200, "Effects", "Native Vignette (%)", "0 = off, 100 = native, above 100 strengthens."),
+    slider("FxPeripheralDefocus", "custom_defocus", 0, 100, "Effects", "Peripheral Defocus (%)", "Soft lens edges independent of chromatic aberration. 0 = off."),
     slider("FxChromaticAberration", "custom_ca", 0, 100, "Effects", "Chromatic Aberration (%)", "Guarded radial dispersion with contrast rejection and bounded channel changes. 0 = off."),
     """    new renodx::utils::settings::Setting{
         .value_type = renodx::utils::settings::SettingValueType::BUTTON,
