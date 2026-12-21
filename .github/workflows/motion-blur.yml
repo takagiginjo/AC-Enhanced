@@ -1,0 +1,33 @@
+name: Build AC4 Black Flag Motion Blur
+on:
+  workflow_dispatch:
+  push:
+    branches: [black-flag]
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+      - name: Fetch ReShade SDK
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch v6.8.0 --recurse-submodules --shallow-submodules https://github.com/crosire/reshade.git "$env:RUNNER_TEMP/reshade"
+          if ($LASTEXITCODE) { throw 'ReShade clone failed' }
+      - name: Compile mod
+        shell: pwsh
+        run: |
+          $sdk = "$env:RUNNER_TEMP/reshade"
+          $fxc = Get-ChildItem "${env:ProgramFiles(x86)}/Windows Kits/10/bin/*/x64/fxc.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$fxc) { throw 'FXC not found' }
+          & $fxc.FullName /nologo /T ps_4_0 /E main /O3 /Fh src/blur_default.inc /Vn kBlurDefault shaders/motionblur.hlsl
+          if ($LASTEXITCODE) { throw 'HLSL compile failed' }
+          cl.exe /nologo /std:c++20 /EHsc /O2 /MT /LD /DNOMINMAX /DWIN32_LEAN_AND_MEAN "/I$sdk" "/I$sdk/deps/imgui" src/mod.cpp d3d11.lib user32.lib /link /MACHINE:X86 /OUT:AC4MotionBlur.addon32
+          if ($LASTEXITCODE) { throw 'Compilation failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AC4MotionBlur-v0.2
+          path: AC4MotionBlur.addon32
+          if-no-files-found: error
