@@ -33,8 +33,8 @@ s = replace_once(s, "  float custom_bloom;", """  float custom_bloom;
   float custom_ca;
   float custom_vignette;
   float custom_defocus;
-  float padding1;
-  float padding2;""")
+  float lens_quality;
+  float lens_radius;""")
 s = replace_once(s, "#define CUSTOM_BLOOM shader_injection.custom_bloom", """#define CUSTOM_BLOOM shader_injection.custom_bloom
 #define RENODX_TONE_MAP_EXPOSURE shader_injection.custom_exposure""")
 p.write_text(s)
@@ -49,13 +49,26 @@ s = replace_once(s, old, old + """
     [branch] if(lensK>0.f && all(lensUV>0.f) && all(lensUV<1.f)){
       uint lw,lh; t0_space2.GetDimensions(lw,lh);
       float2 invSize=1.f/max(float2(lw,lh),1.f);
-      float2 deltaUV=min(1.8f*lensK*saturate(shader_injection.custom_defocus)*invSize,max(0.f,min(lensUV,1.f-lensUV)-.5f*invSize));
-      float2 mirrored=float2(deltaUV.x,-deltaUV.y);
-      float3 softColor=.25f*(t0_space2.SampleLevel(s0_space99,lensUV+deltaUV,0.f).rgb+
-        t0_space2.SampleLevel(s0_space99,lensUV-deltaUV,0.f).rgb+
-        t0_space2.SampleLevel(s0_space99,lensUV+mirrored,0.f).rgb+
-        t0_space2.SampleLevel(s0_space99,lensUV-mirrored,0.f).rgb);
-      if(all(isfinite(softColor)) && all(softColor>=0.f)) _20.rgb=lerp(_20.rgb,softColor,.65f*lensK);
+      float2 lensStep=2.8f*lensK*shader_injection.lens_radius*invSize;
+      float3 lensSum=1.5f*_20.rgb;
+      lensSum+=1.0f*t0_space2.SampleLevel(s0_space99,clamp(lensUV+lensStep*float2(0.520000,0.000000),invSize*.5f,1.f-invSize*.5f),0.f).rgb;
+      lensSum+=1.0f*t0_space2.SampleLevel(s0_space99,clamp(lensUV+lensStep*float2(0.367696,0.367696),invSize*.5f,1.f-invSize*.5f),0.f).rgb;
+      lensSum+=1.0f*t0_space2.SampleLevel(s0_space99,clamp(lensUV+lensStep*float2(0.000000,0.520000),invSize*.5f,1.f-invSize*.5f),0.f).rgb;
+      lensSum+=1.0f*t0_space2.SampleLevel(s0_space99,clamp(lensUV+lensStep*float2(-0.367696,0.367696),invSize*.5f,1.f-invSize*.5f),0.f).rgb;
+      lensSum+=1.0f*t0_space2.SampleLevel(s0_space99,clamp(lensUV+lensStep*float2(-0.520000,0.000000),invSize*.5f,1.f-invSize*.5f),0.f).rgb;
+      lensSum+=1.0f*t0_space2.SampleLevel(s0_space99,clamp(lensUV+lensStep*float2(-0.367696,-0.367696),invSize*.5f,1.f-invSize*.5f),0.f).rgb;
+      lensSum+=1.0f*t0_space2.SampleLevel(s0_space99,clamp(lensUV+lensStep*float2(-0.000000,-0.520000),invSize*.5f,1.f-invSize*.5f),0.f).rgb;
+      lensSum+=1.0f*t0_space2.SampleLevel(s0_space99,clamp(lensUV+lensStep*float2(0.367696,-0.367696),invSize*.5f,1.f-invSize*.5f),0.f).rgb;
+      [branch] if(shader_injection.lens_quality>.5f){lensSum+=.45f*t0_space2.SampleLevel(s0_space99,clamp(lensUV+lensStep*float2(0.923880,0.382683),invSize*.5f,1.f-invSize*.5f),0.f).rgb;
+      lensSum+=.45f*t0_space2.SampleLevel(s0_space99,clamp(lensUV+lensStep*float2(0.382683,0.923880),invSize*.5f,1.f-invSize*.5f),0.f).rgb;
+      lensSum+=.45f*t0_space2.SampleLevel(s0_space99,clamp(lensUV+lensStep*float2(-0.382683,0.923880),invSize*.5f,1.f-invSize*.5f),0.f).rgb;
+      lensSum+=.45f*t0_space2.SampleLevel(s0_space99,clamp(lensUV+lensStep*float2(-0.923880,0.382683),invSize*.5f,1.f-invSize*.5f),0.f).rgb;
+      lensSum+=.45f*t0_space2.SampleLevel(s0_space99,clamp(lensUV+lensStep*float2(-0.923880,-0.382683),invSize*.5f,1.f-invSize*.5f),0.f).rgb;
+      lensSum+=.45f*t0_space2.SampleLevel(s0_space99,clamp(lensUV+lensStep*float2(-0.382683,-0.923880),invSize*.5f,1.f-invSize*.5f),0.f).rgb;
+      lensSum+=.45f*t0_space2.SampleLevel(s0_space99,clamp(lensUV+lensStep*float2(0.382683,-0.923880),invSize*.5f,1.f-invSize*.5f),0.f).rgb;
+      lensSum+=.45f*t0_space2.SampleLevel(s0_space99,clamp(lensUV+lensStep*float2(0.923880,-0.382683),invSize*.5f,1.f-invSize*.5f),0.f).rgb;}
+      float3 softColor=lensSum/(shader_injection.lens_quality>.5f?13.1f:9.5f);
+      if(all(isfinite(softColor)) && all(softColor>=0.f)) _20.rgb=lerp(_20.rgb,softColor,.65f*lensK*saturate(shader_injection.custom_defocus));
     }
   }
   // Guarded radial dispersion: retain the native center sample and only
@@ -143,6 +156,8 @@ new = [
     slider("ColorGradeExposure", "custom_exposure", 100, 200, "Color Grading", "Exposure (%)", "Scene-linear exposure before the native tone map."),
     *retained,
     slider("FxVignette", "custom_vignette", 100, 200, "Effects", "Native Vignette (%)", "0 = off, 100 = native, above 100 strengthens."),
+    slider("FxLensQuality","lens_quality",100,100,"Effects","Defocus Quality","0-50: 8 taps. Above 50: 16 taps."),
+    slider("FxLensRadius","lens_radius",100,150,"Effects","Defocus Radius (%)","100 = 2.8 pixel outer radius."),
     slider("FxPeripheralDefocus", "custom_defocus", 0, 100, "Effects", "Peripheral Defocus (%)", "Soft lens edges independent of chromatic aberration. 0 = off."),
     slider("FxChromaticAberration", "custom_ca", 0, 100, "Effects", "Chromatic Aberration (%)", "Guarded radial dispersion with contrast rejection and bounded channel changes. 0 = off."),
     """    new renodx::utils::settings::Setting{
