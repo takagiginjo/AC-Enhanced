@@ -107,11 +107,11 @@ bool sky_motion(float2 uv, out float2 m)
 }
 float3 disperse(float2 uv,float3 center){
     if(layout1.z<=0.0)return center;
-    float2 r=uv-0.5;
-    float2 o=r*dot(r,r)*(0.006*layout1.z);
+    float2 r=uv-0.5;float lens=floor(layout1.z/256)*.01;float ca=fmod(layout1.z,256.0)*.01;if(ca>0){
+    float2 o=r*dot(r,r)*(0.006*ca);
     center.r=source.SampleLevel(linear_clamp,saturate(uv+o),0).r;
     center.b=source.SampleLevel(linear_clamp,saturate(uv-o),0).b;
-    return center;
+    }float3 c=center;uint tw,th;source.GetDimensions(tw,th);if(lens>0){float k=smoothstep(.30,.68,length(uv-.5));float2 d=1.8*k*lens/float2(tw,th);if(k>0)c=lerp(c,.25*(source.SampleLevel(linear_clamp,saturate(uv+d),0).rgb+source.SampleLevel(linear_clamp,saturate(uv+(-d)),0).rgb+source.SampleLevel(linear_clamp,saturate(uv+float2(d.x,-d.y)),0).rgb+source.SampleLevel(linear_clamp,saturate(uv+float2(-d.x,d.y)),0).rgb),.65*k);}return c;
 }
 float depth_at(float2 uv,uint2 dim){
     return depth_tex.Load(int3(clamp(int2(uv*float2(dim)),int2(0,0),int2(dim)-1),0)).x;
