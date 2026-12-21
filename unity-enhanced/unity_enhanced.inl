@@ -17,7 +17,7 @@ static ComPtr<ID3D11ShaderResourceView> color;
 static UINT width=0,height=0; static DXGI_FORMAT fmt=DXGI_FORMAT_UNKNOWN, viewfmt=DXGI_FORMAT_UNKNOWN;
 static std::wstring settings(){return wide(g_root+"UnityEnhanced.ini");}
 static void load(){
- auto p=settings(); bleak::preset=std::clamp((int)GetPrivateProfileIntW(L"BleakLondon",L"Preset",3,p.c_str()),0,4); bleak::intensity=std::clamp((int)GetPrivateProfileIntW(L"BleakLondon",L"Intensity",0,p.c_str()),0,100); bleak::ca=std::clamp((int)GetPrivateProfileIntW(L"BleakLondon",L"CA",0,p.c_str()),0,300); bleak::domain=std::clamp((int)GetPrivateProfileIntW(L"BleakLondon",L"Domain",0,p.c_str()),0,1); enabled=GetPrivateProfileIntW(L"MotionBlur",L"Enabled",1,p.c_str())!=0;
+ auto p=settings(); bleak::preset=std::clamp((int)GetPrivateProfileIntW(L"BleakLondon",L"Preset",3,p.c_str()),0,4); bleak::intensity=std::clamp((int)GetPrivateProfileIntW(L"BleakLondon",L"Intensity",0,p.c_str()),0,100); bleak::lens=std::clamp((int)GetPrivateProfileIntW(L"BleakLondon",L"PeripheralDefocus",0,p.c_str()),0,100);bleak::ca=std::clamp((int)GetPrivateProfileIntW(L"BleakLondon",L"CA",0,p.c_str()),0,300); bleak::domain=std::clamp((int)GetPrivateProfileIntW(L"BleakLondon",L"Domain",0,p.c_str()),0,1); enabled=GetPrivateProfileIntW(L"MotionBlur",L"Enabled",1,p.c_str())!=0;
  quality=std::clamp((int)GetPrivateProfileIntW(L"MotionBlur",L"Quality",1,p.c_str()),0,2);
  shutter=(float)GetPrivateProfileIntW(L"MotionBlur",L"Shutter",50,p.c_str());
  reject=(float)GetPrivateProfileIntW(L"MotionBlur",L"DepthTolerance",10,p.c_str());
@@ -29,7 +29,7 @@ static void load(){
  shutter=std::clamp(shutter,0.f,200.f); reject=std::clamp(reject,1.f,50.f);
 }
 static void save(){
- auto p=settings(); WritePrivateProfileStringW(L"BleakLondon",L"Preset",std::to_wstring(bleak::preset.load()).c_str(),p.c_str()); WritePrivateProfileStringW(L"BleakLondon",L"Intensity",std::to_wstring(bleak::intensity.load()).c_str(),p.c_str()); WritePrivateProfileStringW(L"BleakLondon",L"CA",std::to_wstring(bleak::ca.load()).c_str(),p.c_str()); WritePrivateProfileStringW(L"BleakLondon",L"Domain",std::to_wstring(bleak::domain.load()).c_str(),p.c_str()); WritePrivateProfileStringW(L"MotionBlur",L"Enabled",enabled?L"1":L"0",p.c_str());
+ auto p=settings(); WritePrivateProfileStringW(L"BleakLondon",L"PeripheralDefocus",std::to_wstring(bleak::lens.load()).c_str(),p.c_str()); WritePrivateProfileStringW(L"BleakLondon",L"Preset",std::to_wstring(bleak::preset.load()).c_str(),p.c_str()); WritePrivateProfileStringW(L"BleakLondon",L"Intensity",std::to_wstring(bleak::intensity.load()).c_str(),p.c_str()); WritePrivateProfileStringW(L"BleakLondon",L"CA",std::to_wstring(bleak::ca.load()).c_str(),p.c_str()); WritePrivateProfileStringW(L"BleakLondon",L"Domain",std::to_wstring(bleak::domain.load()).c_str(),p.c_str()); WritePrivateProfileStringW(L"MotionBlur",L"Enabled",enabled?L"1":L"0",p.c_str());
  WritePrivateProfileStringW(L"MotionBlur",L"Quality",std::to_wstring(quality).c_str(),p.c_str());
  WritePrivateProfileStringW(L"MotionBlur",L"Shutter",std::to_wstring((int)shutter).c_str(),p.c_str());
  WritePrivateProfileStringW(L"MotionBlur",L"DepthTolerance",std::to_wstring((int)reject).c_str(),p.c_str());
@@ -54,12 +54,13 @@ static void overlay(effect_runtime*){
  ImGui::Separator(); ImGui::TextUnformatted("Bleak London | scene LUT");
  const char* bleak_names[]={"Weather","Morning","Midday","Evening","Night"};
  const char* bleak_domains[]={"Direct RGB","Linear RGB (sRGB conversion)"};
- int bp=bleak::preset.load(),bi=bleak::intensity.load(),bc=bleak::ca.load(),bdm=bleak::domain.load();
+ int lensPct=bleak::lens.load();int bp=bleak::preset.load(),bi=bleak::intensity.load(),bc=bleak::ca.load(),bdm=bleak::domain.load();
  bool bleak_changed=ImGui::Combo("Atmosphere",&bp,bleak_names,5);
  bleak_changed|=ImGui::SliderInt("LUT intensity (%)",&bi,0,100);
+ bleak_changed|=ImGui::SliderInt("Peripheral defocus (%)",&lensPct,0,100);
  bleak_changed|=ImGui::SliderInt("CA (pixels x100)",&bc,0,300);
  bleak_changed|=ImGui::Combo("LUT input",&bdm,bleak_domains,2);
- if(bleak_changed){bleak::preset=bp;bleak::intensity=bi;bleak::ca=bc;bleak::domain=bdm;changed=true;}
+ if(bleak_changed){bleak::lens=lensPct;bleak::preset=bp;bleak::intensity=bi;bleak::ca=bc;bleak::domain=bdm;changed=true;}
  ImGui::TextDisabled("Requires BleakLondon.rgba beside the addon; restart after installing.");
  if(changed)save();
  ImGui::RadioButton("Normal",&debug,0); ImGui::SameLine();

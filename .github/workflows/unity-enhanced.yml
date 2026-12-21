@@ -1,7 +1,7 @@
 name: Unity Enhanced experimental
 on:
   push:
-    branches: [unity-enhanced-exp, experiment/adaptive-vmb2-enhanced]
+    branches: [unity-syndicate]
     paths: ['unity-enhanced/**', '.github/workflows/unity-enhanced.yml']
   workflow_dispatch:
 permissions:

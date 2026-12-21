@@ -4,7 +4,7 @@
 #include <atomic>
 namespace bleak {
 using Microsoft::WRL::ComPtr;
-static std::atomic<int> preset{3}, intensity{0}, ca{0}, domain{0}, bloom{0}, threshold{75}, vignette{0}, vignette_start{45}, ca_start{30}, exposure{0}, contrast{100}, saturation{100}, temperature{0}, bloom_radius{100};
+static std::atomic<int> preset{3}, intensity{0}, lens{0}, ca{0}, domain{0}, bloom{0}, threshold{75}, vignette{0}, vignette_start{45}, ca_start{30}, exposure{0}, contrast{100}, saturation{100}, temperature{0}, bloom_radius{100};
 static ComPtr<ID3D11Device> device;
 static ComPtr<ID3D11ShaderResourceView> atlas;
 static ComPtr<ID3D11SamplerState> sampler;
@@ -16,13 +16,13 @@ static ComPtr<ID3D11ShaderResourceView> dest_srv;
 static ComPtr<ID3D11UnorderedAccessView> dest_uav;
 static bool attempted=false;
 static void reset(){atlas.Reset();sampler.Reset();constants.Reset();ps.Reset();cs.Reset();dest.Reset();dest_srv.Reset();dest_uav.Reset();device.Reset();attempted=false;}
-static bool active(){return intensity.load()>0||ca.load()>0||bloom.load()>0||vignette.load()>0||exposure.load()!=0||contrast.load()!=100||saturation.load()!=100||temperature.load()!=0;}
+static bool active(){return lens.load()>0||intensity.load()>0||ca.load()>0||bloom.load()>0||vignette.load()>0||exposure.load()!=0||contrast.load()!=100||saturation.load()!=100||temperature.load()!=0;}
 static const char* source=R"HLSL(
 Texture2D<float4> Scene:register(t0);
 Texture2D<float4> Atlas:register(t1);
 SamplerState Linear:register(s0);
 RWTexture2D<float4> Dest:register(u0);
-cbuffer Params:register(b0){float2 Size;float Preset;float Intensity;float CA;float Domain;float Bloom;float Threshold;float Vignette;float VignetteStart;float CAStart;float Exposure;float Contrast;float Saturation;float Temperature;float BloomRadius;}
+cbuffer Params:register(b0){float2 Size;float Preset;float Intensity;float CA;float Domain;float Bloom;float Threshold;float Vignette;float VignetteStart;float CAStart;float Exposure;float Contrast;float Saturation;float Temperature;float BloomRadius;float Lens;}
 float3 ToLinear(float3 x){return lerp(x/12.92,pow((x+.055)/1.055,2.4),step(.04045,x));}
 float3 ToDisplay(float3 x){return lerp(x*12.92,1.055*pow(max(x,0),1.0/2.4)-.055,step(.0031308,x));}
 float3 Lookup(float3 c){
@@ -53,6 +53,7 @@ float4 grade(float2 uv){
  float2 margin=min(uv,1-uv)*Size;
  shift*=saturate(min(margin.x,margin.y)/max(CA,1.0));
  c.r=Scene.SampleLevel(Linear,uv+shift,0).r;c.b=Scene.SampleLevel(Linear,uv-shift,0).b;}
+if(Lens>0){float k=smoothstep(.30,.68,length(uv-.5));float2 d=1.8*k*Lens/Size;if(k>0)c=lerp(c,.25*(Scene.SampleLevel(Linear,saturate(uv+d),0).rgb+Scene.SampleLevel(Linear,saturate(uv+(-d)),0).rgb+Scene.SampleLevel(Linear,saturate(uv+float2(d.x,-d.y)),0).rgb+Scene.SampleLevel(Linear,saturate(uv+float2(-d.x,d.y)),0).rgb),.65*k);}
  if(Intensity>0){float3 base=saturate(c);float3 graded=Domain>.5?ToDisplay(Lookup(ToLinear(base))):Lookup(base);
  c=lerp(c,graded+max(c-1,0)+min(c,0),Intensity);}
  if(Bloom>0)c+=SoftBloom(uv)*Bloom*.25;
@@ -79,14 +80,14 @@ static bool prepare(ID3D11Device*d,const std::wstring&path,bool compute){
  }
  if(!atlas&&intensity.load()>0)return false;
  if(!sampler){D3D11_SAMPLER_DESC sd{};sd.Filter=D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT;sd.AddressU=sd.AddressV=sd.AddressW=D3D11_TEXTURE_ADDRESS_CLAMP;sd.ComparisonFunc=D3D11_COMPARISON_NEVER;sd.MaxLOD=D3D11_FLOAT32_MAX;if(FAILED(d->CreateSamplerState(&sd,&sampler)))return false;}
- if(!constants){D3D11_BUFFER_DESC bd{};bd.ByteWidth=64;bd.Usage=D3D11_USAGE_DEFAULT;bd.BindFlags=D3D11_BIND_CONSTANT_BUFFER;if(FAILED(d->CreateBuffer(&bd,nullptr,&constants)))return false;}
+ if(!constants){D3D11_BUFFER_DESC bd{};bd.ByteWidth=80;bd.Usage=D3D11_USAGE_DEFAULT;bd.BindFlags=D3D11_BIND_CONSTANT_BUFFER;if(FAILED(d->CreateBuffer(&bd,nullptr,&constants)))return false;}
  if((compute&&!cs)||(!compute&&!ps)){ComPtr<ID3DBlob> blob,err;HRESULT hr=D3DCompile(source,strlen(source),"BleakLondon",nullptr,nullptr,compute?"CS":"PS",compute?"cs_5_0":"ps_5_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,&blob,&err);
  if(FAILED(hr)){if(err)OutputDebugStringA((const char*)err->GetBufferPointer());return false;}
  if(compute){if(FAILED(d->CreateComputeShader(blob->GetBufferPointer(),blob->GetBufferSize(),nullptr,&cs)))return false;}
  else if(FAILED(d->CreatePixelShader(blob->GetBufferPointer(),blob->GetBufferSize(),nullptr,&ps)))return false;}
  return true;
 }
-static void params(ID3D11DeviceContext*ctx,UINT w,UINT h){float p[16]={float(w),float(h),float(preset.load()),atlas?intensity.load()*.01f:0.f,ca.load()*.01f,float(domain.load()),bloom.load()*.01f,threshold.load()*.01f,vignette.load()*.01f,vignette_start.load()*.01f,ca_start.load()*.01f,exposure.load()*.01f,contrast.load()*.01f,saturation.load()*.01f,temperature.load()*.01f,bloom_radius.load()*.01f};ctx->UpdateSubresource(constants.Get(),0,nullptr,p,0,0);}
+static void params(ID3D11DeviceContext*ctx,UINT w,UINT h){float p[20]={float(w),float(h),float(preset.load()),atlas?intensity.load()*.01f:0.f,ca.load()*.01f,float(domain.load()),bloom.load()*.01f,threshold.load()*.01f,vignette.load()*.01f,vignette_start.load()*.01f,ca_start.load()*.01f,exposure.load()*.01f,contrast.load()*.01f,saturation.load()*.01f,temperature.load()*.01f,bloom_radius.load()*.01f,lens.load()*.01f};ctx->UpdateSubresource(constants.Get(),0,nullptr,p,0,0);}
 static bool pixel(ID3D11DeviceContext*ctx,ID3D11Device*d,ID3D11ShaderResourceView*src,ID3D11RenderTargetView*out,UINT w,UINT h,const std::wstring&path){
  if(!active()||!prepare(d,path,false))return false;
  params(ctx,w,h);ID3D11ShaderResourceView* srvs[]={src,atlas.Get()};ID3D11SamplerState*s=sampler.Get();ID3D11Buffer*b=constants.Get();
