@@ -1,1 +1,9 @@
-# AC-Enhanced
+# Unity / Syndicate — independent velocity research
+
+Experimental read-only probe. Existing TXAA-dependent add-ons remain on main. Do not install them alongside this probe during capture.
+
+Install AnvilShaderProbe.addon64 with ReShade 6.8 full add-on support beside ACS.exe or ACU.exe. Start with Syndicate, AA off (or FXAA if no off option). Capture stationary, camera rotation, running/traversal, NPC motion with fixed camera, carriages/horses, then TXAA on as comparison. Select one phase in Anvil Shader Probe overlay, close overlay and play 10–15 seconds, repeat; Stop and save. Also capture AA off phase before switching to TXAA. Zip %LOCALAPPDATA%\\AnvilShaderProbe\\ACS and send it. For Unity use ACU folder.
+
+All DXBC shaders created during session are dumped as CSO and ASM. phase_counts.csv counts binds; bindings.csv records descriptor changes; draw_bindings.csv records unique actual PS/CS inputs and outputs, resource IDs, VS and context type, capped at 60,000 signatures. Native binding queries and disk IO can reduce performance; this is a diagnostic, not a benchmark. No game shader replacement, no readback, no AA requirement. Indirect draws are not captured by draw snapshots yet.
+
+Future renderer: Vector Motion Blur, fixed 32 samples, motion blur intensity, maximum blur length, optional rejection only where suitable. Do not assume a valid independent velocity producer exists until capture proves it.
