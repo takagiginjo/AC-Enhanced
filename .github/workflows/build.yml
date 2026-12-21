@@ -24,6 +24,8 @@ jobs:
             git clone --depth 1 https://github.com/crosire/reshade.git deps/reshade
           }
           
+          git -C deps/reshade submodule update --init --depth 1 deps/imgui
+          git clone --depth 1 https://github.com/NVIDIA/DLSS.git deps/dlss
           cmake -B build -A x64
 
       - name: Build Release
