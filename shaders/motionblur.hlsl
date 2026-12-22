@@ -111,7 +111,7 @@ c=lerp(c,accLens/(taps==16?13.1:9.5),.65*k*Lens);}}return c;}
 float3 disperse(float2 uv,float3 center){
     if(layout1.z<=0.0)return center;
     float2 r=uv-0.5;float ca=fmod(layout1.z,256.0)*.01;if(ca>0){
-    float2 o=r*dot(r,r)*(0.006*ca);
+    float2 o=r*dot(r,r)*(0.004*ca)*smoothstep(.28,.60,length(r));
     center.r=source.SampleLevel(linear_clamp,saturate(uv+o),0).r;
     center.b=source.SampleLevel(linear_clamp,saturate(uv-o),0).b;
     }return center;
@@ -219,5 +219,5 @@ void main(uint3 id : SV_DispatchThreadID)
         total+=w;
     }
     float3 color=sum/total;
-    target[id.xy]=float4(defocus2(uv,max(0.0,color)),here.a);
+    target[id.xy]=float4(lerp(max(0.0,color),defocus2(uv,max(0.0,color)),1.0-smoothstep(0.5,6.0,length(centerMotion))),here.a);
 }
