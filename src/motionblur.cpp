@@ -413,7 +413,40 @@ static void on_destroy_pipeline(device *, pipeline pipe)
 static std::mutex g_state_mutex; // the add-on's own state; draws can come from several threads
 
 static ComPtr<ID3D11Device> g_dev;
-static ComPtr<ID3D11ComputeShader> g_cs;
+static ComPtr<ID3D11ComputeShader> g_cs, gradeCS;
+static ComPtr<ID3D11Buffer> gradeCB;
+static bool gradeFailed=false;
+static bool prepareGrade(ID3D11Device *device){
+if(gradeFailed)return false;
+if(gradeCS && gradeCB)return true;
+static const char shader[]=R"AC(
+cbuffer Grade:register(b0){float preset,amountV,pad0,pad1;};
+Texture2D<float4> srcG:register(t0);
+RWTexture2D<float4> dstG:register(u0);
+float3 acGrade(float3 x,float mode,float amount){
+if(mode<1||amount<=0)return x;
+float3 t=saturate(x)*4;float3 i=min(floor(t),3.0);float3 f=t-i;
+float3 a=float3(0,.19,.46),b=float3(.74,1,.0);
+float3 y=0;
+[unroll]for(int k=0;k<3;k++){float q=i[k];float lo=q<1?a.x:q<2?a.y:q<3?a.z:b.x;float hi=q<1?a.y:q<2?a.z:q<3?b.x:b.y;y[k]=lerp(lo,hi,f[k]);}
+float l=dot(y,float3(.2126,.7152,.0722));
+y=mode<2?lerp(l.xxx,y,.72)*float3(.94,.99,1.04)+float3(.01,.018,.025)*(1-l):y*float3(1.055,1.01,.94);
+if(mode>2.5){float3 cold=lerp(l.xxx,saturate(x),.48);y=saturate((cold-.5)*1.17+.415+float3(-.045,.006,.018)*(1-l));}
+return lerp(x,max(0.0,y)+(x-saturate(x)),amount);}
+
+[numthreads(8,8,1)]
+void main(uint3 id:SV_DispatchThreadID){
+uint w,h;dstG.GetDimensions(w,h);if(id.x>=w||id.y>=h)return;
+float4 c=srcG[id.xy];dstG[id.xy]=float4(acGrade(c.rgb,preset,amountV),c.a);}
+)AC";
+ComPtr<ID3DBlob> code,errors;
+D3D11_BUFFER_DESC bd={};bd.ByteWidth=16;bd.BindFlags=D3D11_BIND_CONSTANT_BUFFER;
+if(FAILED(D3DCompile(shader,sizeof(shader)-1,nullptr,nullptr,nullptr,"main","cs_5_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,code.GetAddressOf(),errors.GetAddressOf()))||
+FAILED(device->CreateComputeShader(code->GetBufferPointer(),code->GetBufferSize(),nullptr,gradeCS.GetAddressOf()))||
+FAILED(device->CreateBuffer(&bd,nullptr,gradeCB.GetAddressOf()))){
+gradeFailed=true;mb_log("Grade pass failed: %s",errors?static_cast<const char*>(errors->GetBufferPointer()):"device resource creation");return false;}
+mb_log("Dedicated grade shader ready");return true;
+}
 static ComPtr<ID3D11Buffer> g_cb;
 static ComPtr<ID3D11SamplerState> g_sampler;
 static ComPtr<ID3D11Texture2D> g_src, g_dst;
@@ -488,7 +521,7 @@ static void release_resources()
     g_dst_uav.Reset();
     g_src.Reset();
     g_dst.Reset();
-    g_cs.Reset();
+    g_cs.Reset();gradeCS.Reset();gradeCB.Reset();gradeFailed=false;
     g_cb.Reset();
     g_sampler.Reset();
     g_dev.Reset();
@@ -864,7 +897,7 @@ static void blur_texture(ID3D11DeviceContext *ctx, ID3D11Texture2D *tex, DXGI_FO
     // Constants first, so that nothing is saved before a failure could leave.
     const float constants[16] = {strength,
                                  g_settings.limit.load(),
-                                 (g_settings.quality.load()?1.0f:-1.0f)*(1+g_settings.sharp.load()+128*(128*acGradePreset.load()+acGradeAmount.load())),
+                                 (g_settings.quality.load()?1.0f:-1.0f)*(1+g_settings.sharp.load()),
                                  float(g_frame % 64),
                                  debug ? 1.0f : 0.0f,
                                  sky ? 1.0f : 0.0f,
@@ -916,6 +949,22 @@ static void blur_texture(ID3D11DeviceContext *ctx, ID3D11Texture2D *tex, DXGI_FO
     ctx->CSSetSamplers(0, 1, &smp);
     ctx->Dispatch((desc.Width + 7) / 8, (desc.Height + 7) / 8, 1);
 
+    const int presetG=acGradePreset.load(), amountG=acGradeAmount.load();
+    if(!debug && presetG>0 && amountG>0 && prepareGrade(dev.Get())){
+        ID3D11ShaderResourceView *emptyG[3]={};
+        ID3D11UnorderedAccessView *nullG=nullptr;
+        ctx->CSSetShaderResources(0,3,emptyG);
+        ctx->CSSetUnorderedAccessViews(0,1,&nullG,&keep);
+        ctx->CopyResource(g_src.Get(),g_dst.Get());
+        const float paramsG[4]={float(presetG),amountG*.01f,0,0};
+        ctx->UpdateSubresource(gradeCB.Get(),0,nullptr,paramsG,0,0);
+        ID3D11Buffer *cbG=gradeCB.Get();
+        ctx->CSSetConstantBuffers(0,1,&cbG);
+        ctx->CSSetShader(gradeCS.Get(),nullptr,0);
+        ctx->CSSetShaderResources(0,1,srvs);
+        ctx->CSSetUnorderedAccessViews(0,1,&uav,&keep);
+        ctx->Dispatch((desc.Width+7)/8,(desc.Height+7)/8,1);
+    }
     ctx->CSSetShader(old_cs.Get(), nullptr, 0);
     ctx->CSSetShaderResources(0, 3, old_srv);
     ctx->CSSetUnorderedAccessViews(0, 1, &old_uav, &keep);
