@@ -1,4 +1,5 @@
 #include <atomic>
+static std::atomic<int> acGlow{0};
 static std::atomic<int> acGradePreset{0};
 static std::atomic<int> acGradeAmount{100};
 // Motion blur for Assassin's Creed Origins / Odyssey, as a ReShade add-on that
@@ -99,7 +100,8 @@ static void load_settings()
     reshade::get_config_value(nullptr, SECTION, "MotionScalePercent", scale);
     reshade::get_config_value(nullptr, SECTION, "MotionBlurLimit", limit);
     reshade::get_config_value(nullptr, SECTION, "Debug", debug);
-    {int z=0;reshade::get_config_value(nullptr,SECTION,"GradePreset",z);acGradePreset=std::clamp(z,0,3);}
+    {int z=0;reshade::get_config_value(nullptr,SECTION,"AddedBloom",z);acGlow=std::clamp(z,0,200);}
+{int z=0;reshade::get_config_value(nullptr,SECTION,"GradePreset",z);acGradePreset=std::clamp(z,0,3);}
 {int z=100;reshade::get_config_value(nullptr,SECTION,"GradeAmount",z);acGradeAmount=std::clamp(z,0,100);}
     int quality=1,ca=0;
     int sharp=0;reshade::get_config_value(nullptr,SECTION,"DetailSharpness",sharp);g_settings.sharp=std::clamp(sharp,0,100);
@@ -843,7 +845,7 @@ static void blur_texture(ID3D11DeviceContext *ctx, ID3D11Texture2D *tex, DXGI_FO
     // The shutter: the two sliders, each a share of the game's top setting.
     const float strength =
         (g_settings.strength * (ACMB_MAX_BLUR / 100.0f)) * (g_settings.scale * (ACMB_MAX_SCALE / 100.0f));
-    if (strength <= 0.0f && !debug && g_settings.ca.load()==0 && !g_settings.lens.load() && !g_settings.sharp.load() && !acGradePreset.load())
+    if (strength <= 0.0f && !debug && g_settings.ca.load()==0 && !g_settings.lens.load() && !g_settings.sharp.load() && !acGradePreset.load() && !acGlow.load())
         return;
 
     ComPtr<ID3D11Device> dev;
@@ -864,7 +866,7 @@ static void blur_texture(ID3D11DeviceContext *ctx, ID3D11Texture2D *tex, DXGI_FO
     // Constants first, so that nothing is saved before a failure could leave.
     const float constants[16] = {strength,
                                  g_settings.limit.load(),
-                                 (g_settings.quality.load()?16.0f:8.0f)+32.0f*g_settings.sharp.load()+4096.0f*(128*acGradePreset.load()+acGradeAmount.load()),
+                                 (g_settings.quality.load()?16.0f:8.0f)+32.0f*g_settings.sharp.load()+4096.0f*(16*acGradePreset.load()+acGradeAmount.load()/10)+262144.0f*acGlow.load(),
                                  float(g_frame % 64),
                                  debug ? 1.0f : 0.0f,
                                  sky ? 1.0f : 0.0f,
@@ -1108,7 +1110,8 @@ static void draw_window(effect_runtime *)
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Maximum full shutter streak, as a percentage of screen height. Higher values allow longer streaks.");
-    {int z=acGradePreset.load();if(ImGui::Combo("LUT",&z,"Original\0Bleak London inspired\0Warm film\0Oppressive\0")){acGradePreset=z;reshade::set_config_value(nullptr,SECTION,"GradePreset",z);}}
+    {int z=acGlow.load();if(ImGui::SliderInt("Added bloom (%)",&z,0,200)){acGlow=z;reshade::set_config_value(nullptr,SECTION,"AddedBloom",z);}}
+{int z=acGradePreset.load();if(ImGui::Combo("LUT",&z,"Original\0Bleak London inspired\0Warm film\0Oppressive\0")){acGradePreset=z;reshade::set_config_value(nullptr,SECTION,"GradePreset",z);}}
 {int z=acGradeAmount.load();if(ImGui::SliderInt("LUT intensity (%)",&z,0,100)){acGradeAmount=z;reshade::set_config_value(nullptr,SECTION,"GradeAmount",z);}}
     int sharp=g_settings.sharp.load();if(ImGui::SliderInt("Sharpening (%)",&sharp,0,100)){g_settings.sharp=sharp;reshade::set_config_value(nullptr,SECTION,"DetailSharpness",sharp);}
     int quality=g_settings.quality.load(),ca=g_settings.ca.load();
