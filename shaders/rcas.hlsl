@@ -69,10 +69,18 @@ void main(uint3 id : SV_DispatchThreadID)
     float2 radial=(float2(p)+.5)/float2(width,height)*2-1;
     float edge=smoothstep(.42,1.25,length(radial));
     float caAmt=fmod(lensPack,128.0)*.01*edge;
-    float softness=floor(lensPack/128.0)*.01*edge;
+    float softness=fmod(floor(lensPack/128.0),128.0)*.01*edge;
     if(caAmt>0){int2 delta=int2(round(radial*2));c.rb=lerp(c.rb,float2(fetch(p+delta,last).r,fetch(p-delta,last).b),caAmt);}
     if(softness>0){float3 accum=0;[unroll]for(int j=0;j<8;j++){float angle=j*.78539816;accum+=fetch(p+int2(round(float2(cos(angle),sin(angle))*3)),last);}c=lerp(c,accum*.125,.72*softness);}
-    c=acGrade(c,gradePack);
+    float bloomPower=floor(lensPack/16384.0)*.01;
+if(bloomPower>0){
+
+float3 glowSum=0;
+[unroll]for(int bi=0;bi<8;bi++){float ang=bi*.78539816;float2 offsetB=float2(cos(ang),sin(ang))*4;
+float3 bc=fetch(p+int2(round(offsetB)),last);
+float by=dot(bc,float3(.2126,.7152,.0722));glowSum+=bc*saturate((by-.65)/max(by,.001));}
+c+=glowSum*(.125*bloomPower);}
+c=acGrade(c,gradePack);
     if (hdr > 0.0)
         c = c / max(1.0 - max(c.r, max(c.g, c.b)), 1e-4);
     target[p] = float4(c, source[p].a);
