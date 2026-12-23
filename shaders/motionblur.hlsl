@@ -105,7 +105,15 @@ bool sky_motion(float2 uv, out float2 m)
     m = uv - prev_uv;
     return all(isfinite(m));
 }
-float3 defocus2(float2 uv,float3 c){uint tw,th;source.GetDimensions(tw,th);float2 Size=float2(tw,th);float Lens=fmod(floor(layout1.z/256),128.0)*.01;float LR=fmod(floor(layout1.z/32768),256.0)*.01;float LQ=floor(layout1.z/8388608);if(Lens>0 && LR>0){float k=smoothstep(.30,.68,length(uv-.5));if(k>0){float3 accLens=c*1.5;float2 halfTex=.5/Size;int taps=LQ>.5?16:8;
+float3 defocus2(float2 uv,float3 c){
+float sharp=floor(samples/32.0)*.01;
+if(sharp>0){
+uint sw,sh;source.GetDimensions(sw,sh);float2 d=1.0/float2(sw,sh);
+float3 avg=(source.SampleLevel(linear_clamp,uv+d.xy*float2(1,0),0).rgb+source.SampleLevel(linear_clamp,uv-d.xy*float2(1,0),0).rgb+source.SampleLevel(linear_clamp,uv+float2(0,d.y),0).rgb+source.SampleLevel(linear_clamp,uv-float2(0,d.y),0).rgb)*.25;
+float detail=dot(source.SampleLevel(linear_clamp,uv,0).rgb-avg,float3(.2126,.7152,.0722));
+c=max(0.0,c+sharp*clamp(detail,-.055,.055));
+}
+uint tw,th;source.GetDimensions(tw,th);float2 Size=float2(tw,th);float Lens=fmod(floor(layout1.z/256),128.0)*.01;float LR=fmod(floor(layout1.z/32768),256.0)*.01;float LQ=floor(layout1.z/8388608);if(Lens>0 && LR>0){float k=smoothstep(.30,.68,length(uv-.5));if(k>0){float3 accLens=c*1.5;float2 halfTex=.5/Size;int taps=LQ>.5?16:8;
 [loop] for(int j=0;j<taps;j++){float a=(j%8)*.78539816+(j>=8?.39269908:0.0);float2 off=float2(cos(a),sin(a))*2.8*k*LR*(j>=8?1.0:.52)/Size;accLens+=source.SampleLevel(linear_clamp,clamp(uv+off,halfTex,1-halfTex),0).rgb*(j>=8?.45:1.0);}
 c=lerp(c,accLens/(taps==16?13.1:9.5),.65*k*Lens);}}return c;}
 float3 disperse(float2 uv,float3 center){
@@ -195,7 +203,7 @@ void main(uint3 id : SV_DispatchThreadID)
     // Experimental adaptive reconstruction. Preserve sky and invalid-vector
     // samples using the same velocity comparison across sky/geometry boundaries.
     float2 size=float2(width,height);
-    const int n=samples>=12.0?16:8;
+    const int n=fmod(samples,32.0)>=12.0?16:8;
     float jitter=noise(id.xy,0)-0.5;
     float2 centerMotion=m*size;
     float3 center=disperse(uv,here.rgb);
