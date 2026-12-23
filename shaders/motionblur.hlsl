@@ -126,7 +126,11 @@ c=max(0.0,c+sharp*clamp(detail,-.055,.055));
 }
 uint tw,th;source.GetDimensions(tw,th);float2 Size=float2(tw,th);float Lens=fmod(floor(layout1.z/256),128.0)*.01;float LR=fmod(floor(layout1.z/32768),256.0)*.01;float LQ=floor(layout1.z/8388608);if(Lens>0 && LR>0){float k=smoothstep(.30,.68,length(uv-.5));if(k>0){float3 accLens=c*1.5;float2 halfTex=.5/Size;int taps=LQ>.5?16:8;
 [loop] for(int j=0;j<taps;j++){float a=(j%8)*.78539816+(j>=8?.39269908:0.0);float2 off=float2(cos(a),sin(a))*2.8*k*LR*(j>=8?1.0:.52)/Size;accLens+=source.SampleLevel(linear_clamp,clamp(uv+off,halfTex,1-halfTex),0).rgb*(j>=8?.45:1.0);}
-c=lerp(c,accLens/(taps==16?13.1:9.5),.65*k*Lens);}}return acGrade(c,floor(samples/4096.0));}
+c=lerp(c,accLens/(taps==16?13.1:9.5),.65*k*Lens);}}float powerB=floor(samples/262144.0)*.01;
+if(powerB>0){uint bw,bh;source.GetDimensions(bw,bh);float3 gl=0;
+[unroll]for(int bi=0;bi<8;bi++){float ang=bi*.78539816;float3 bc=source.SampleLevel(linear_clamp,saturate(uv+float2(cos(ang),sin(ang))*4/float2(bw,bh)),0).rgb;
+float by=dot(bc,float3(.2126,.7152,.0722));gl+=bc*saturate((by-.65)/max(by,.001));}c+=gl*(.125*powerB);}
+return acGrade(c,128*floor(fmod(floor(samples/4096.0),64.0)/16)+10*fmod(floor(samples/4096.0),16.0));}
 float3 disperse(float2 uv,float3 center){
     if(layout1.z<=0.0)return center;
     float2 r=uv-0.5;float ca=fmod(layout1.z,256.0)*.01;if(ca>0){
