@@ -99,7 +99,7 @@ static void load_settings()
     reshade::get_config_value(nullptr, SECTION, "MotionScalePercent", scale);
     reshade::get_config_value(nullptr, SECTION, "MotionBlurLimit", limit);
     reshade::get_config_value(nullptr, SECTION, "Debug", debug);
-    {int z=0;reshade::get_config_value(nullptr,SECTION,"GradePreset",z);acGradePreset=std::clamp(z,0,2);}
+    {int z=0;reshade::get_config_value(nullptr,SECTION,"GradePreset",z);acGradePreset=std::clamp(z,0,3);}
 {int z=100;reshade::get_config_value(nullptr,SECTION,"GradeAmount",z);acGradeAmount=std::clamp(z,0,100);}
     int quality=1,ca=0;
     int sharp=0;reshade::get_config_value(nullptr,SECTION,"DetailSharpness",sharp);g_settings.sharp=std::clamp(sharp,0,100);
@@ -1108,7 +1108,7 @@ static void draw_window(effect_runtime *)
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Maximum full shutter streak, as a percentage of screen height. Higher values allow longer streaks.");
-    {int z=acGradePreset.load();if(ImGui::Combo("LUT",&z,"Original\0Bleak London inspired\0Warm film\0")){acGradePreset=z;reshade::set_config_value(nullptr,SECTION,"GradePreset",z);}}
+    {int z=acGradePreset.load();if(ImGui::Combo("LUT",&z,"Original\0Bleak London inspired\0Warm film\0Oppressive\0")){acGradePreset=z;reshade::set_config_value(nullptr,SECTION,"GradePreset",z);}}
 {int z=acGradeAmount.load();if(ImGui::SliderInt("LUT intensity (%)",&z,0,100)){acGradeAmount=z;reshade::set_config_value(nullptr,SECTION,"GradeAmount",z);}}
     int sharp=g_settings.sharp.load();if(ImGui::SliderInt("Sharpening (%)",&sharp,0,100)){g_settings.sharp=sharp;reshade::set_config_value(nullptr,SECTION,"DetailSharpness",sharp);}
     int quality=g_settings.quality.load(),ca=g_settings.ca.load();
