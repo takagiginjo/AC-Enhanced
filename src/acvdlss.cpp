@@ -1,9 +1,10 @@
 #include <atomic>
+static std::atomic<int> acGlow{0};
 static std::atomic<int> acGradePreset{0};
 static std::atomic<int> acGradeAmount{100};
 static std::atomic<int> acEdgeCA{0};
 static std::atomic<int> acEdgeDefocus{0};
-int acLensValue(){return acEdgeCA.load()+128*acEdgeDefocus.load();}
+int acLensValue(){return acEdgeCA.load()+128*acEdgeDefocus.load()+16384*acGlow.load();}
 int acGradeValue(){return acGradePreset.load()?128*acGradePreset.load()+acGradeAmount.load():0;}
 // ACV DLSS
 //
@@ -99,7 +100,8 @@ static uint32_t read_preset()
 static void load_settings()
 {
     bool enabled = true, debug = false;
-    {int z=0;reshade::get_config_value(nullptr,SECTION,"GradePreset",z);acGradePreset=std::clamp(z,0,2);}
+    {int z=0;reshade::get_config_value(nullptr,SECTION,"AddedBloom",z);acGlow=std::clamp(z,0,200);}
+{int z=0;reshade::get_config_value(nullptr,SECTION,"GradePreset",z);acGradePreset=std::clamp(z,0,2);}
 {int z=100;reshade::get_config_value(nullptr,SECTION,"GradeAmount",z);acGradeAmount=std::clamp(z,0,100);}
 {int z=0;reshade::get_config_value(nullptr,SECTION,"EdgeCA",z);acEdgeCA=std::clamp(z,0,100);}
 {int z=0;reshade::get_config_value(nullptr,SECTION,"EdgeDefocus",z);acEdgeDefocus=std::clamp(z,0,100);}
@@ -400,7 +402,8 @@ static void draw_window(effect_runtime *runtime)
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Auto lets DLSS choose the model NVIDIA recommends for your graphics card.");
 
-    {int z=acGradePreset.load();if(ImGui::Combo("LUT",&z,"Original\0Bleak London inspired\0Warm film\0")){acGradePreset=z;reshade::set_config_value(nullptr,SECTION,"GradePreset",z);}}
+    {int z=acGlow.load();if(ImGui::SliderInt("Added bloom (%)",&z,0,200)){acGlow=z;reshade::set_config_value(nullptr,SECTION,"AddedBloom",z);}}
+{int z=acGradePreset.load();if(ImGui::Combo("LUT",&z,"Original\0Bleak London inspired\0Warm film\0")){acGradePreset=z;reshade::set_config_value(nullptr,SECTION,"GradePreset",z);}}
 {int z=acGradeAmount.load();if(ImGui::SliderInt("LUT intensity (%)",&z,0,100)){acGradeAmount=z;reshade::set_config_value(nullptr,SECTION,"GradeAmount",z);}}
 {int z=acEdgeCA.load();if(ImGui::SliderInt("Chromatic aberration (%)",&z,0,100)){acEdgeCA=z;reshade::set_config_value(nullptr,SECTION,"EdgeCA",z);}}
 {int z=acEdgeDefocus.load();if(ImGui::SliderInt("Peripheral defocus (%)",&z,0,100)){acEdgeDefocus=z;reshade::set_config_value(nullptr,SECTION,"EdgeDefocus",z);}}
