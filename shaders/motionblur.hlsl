@@ -7,6 +7,7 @@ float3 y=0;
 [unroll]for(int k=0;k<3;k++){float q=i[k];float lo=q<1?a.x:q<2?a.y:q<3?a.z:b.x;float hi=q<1?a.y:q<2?a.z:q<3?b.x:b.y;y[k]=lerp(lo,hi,f[k]);}
 float l=dot(y,float3(.2126,.7152,.0722));
 y=mode<2?lerp(l.xxx,y,.72)*float3(.94,.99,1.04)+float3(.01,.018,.025)*(1-l):y*float3(1.055,1.01,.94);
+if(mode>2.5){float3 cold=lerp(l.xxx,x,.48);y=saturate((cold-.5)*1.17+.415+float3(-.045,.006,.018)*(1-l));}
 return lerp(x,max(0.0,y)+max(x-1,0),amount);}
 // Vector Motion Blur for Assassin's Creed Origins / Odyssey (Direct3D 11).
 //
