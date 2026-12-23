@@ -1,3 +1,13 @@
+float3 acGrade(float3 x,float packedGrade){
+float amount=fmod(packedGrade,128.0)*.01;float mode=floor(packedGrade/128.0);
+if(mode<1||amount<=0)return x;
+float3 t=saturate(x)*4;float3 i=min(floor(t),3.0);float3 f=t-i;
+float3 a=float3(0,.19,.46),b=float3(.74,1,.0);
+float3 y=0;
+[unroll]for(int k=0;k<3;k++){float q=i[k];float lo=q<1?a.x:q<2?a.y:q<3?a.z:b.x;float hi=q<1?a.y:q<2?a.z:q<3?b.x:b.y;y[k]=lerp(lo,hi,f[k]);}
+float l=dot(y,float3(.2126,.7152,.0722));
+y=mode<2?lerp(l.xxx,y,.72)*float3(.94,.99,1.04)+float3(.01,.018,.025)*(1-l):y*float3(1.055,1.01,.94);
+return lerp(x,max(0.0,y)+max(x-1,0),amount);}
 // Vector Motion Blur for Assassin's Creed Origins / Odyssey (Direct3D 11).
 //
 // Runs on the finished frame, before the HUD is drawn. Each pixel is averaged
@@ -106,7 +116,7 @@ bool sky_motion(float2 uv, out float2 m)
     return all(isfinite(m));
 }
 float3 defocus2(float2 uv,float3 c){
-float sharp=floor(samples/32.0)*.01;
+float sharp=fmod(floor(samples/32.0),128.0)*.01;
 if(sharp>0){
 uint sw,sh;source.GetDimensions(sw,sh);float2 d=1.0/float2(sw,sh);
 float3 avg=(source.SampleLevel(linear_clamp,uv+d.xy*float2(1,0),0).rgb+source.SampleLevel(linear_clamp,uv-d.xy*float2(1,0),0).rgb+source.SampleLevel(linear_clamp,uv+float2(0,d.y),0).rgb+source.SampleLevel(linear_clamp,uv-float2(0,d.y),0).rgb)*.25;
@@ -115,7 +125,7 @@ c=max(0.0,c+sharp*clamp(detail,-.055,.055));
 }
 uint tw,th;source.GetDimensions(tw,th);float2 Size=float2(tw,th);float Lens=fmod(floor(layout1.z/256),128.0)*.01;float LR=fmod(floor(layout1.z/32768),256.0)*.01;float LQ=floor(layout1.z/8388608);if(Lens>0 && LR>0){float k=smoothstep(.30,.68,length(uv-.5));if(k>0){float3 accLens=c*1.5;float2 halfTex=.5/Size;int taps=LQ>.5?16:8;
 [loop] for(int j=0;j<taps;j++){float a=(j%8)*.78539816+(j>=8?.39269908:0.0);float2 off=float2(cos(a),sin(a))*2.8*k*LR*(j>=8?1.0:.52)/Size;accLens+=source.SampleLevel(linear_clamp,clamp(uv+off,halfTex,1-halfTex),0).rgb*(j>=8?.45:1.0);}
-c=lerp(c,accLens/(taps==16?13.1:9.5),.65*k*Lens);}}return c;}
+c=lerp(c,accLens/(taps==16?13.1:9.5),.65*k*Lens);}}return acGrade(c,floor(samples/4096.0));}
 float3 disperse(float2 uv,float3 center){
     if(layout1.z<=0.0)return center;
     float2 r=uv-0.5;float ca=fmod(layout1.z,256.0)*.01;if(ca>0){
