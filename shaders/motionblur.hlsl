@@ -85,7 +85,7 @@ bool sky_motion(float2 uv, out float2 m)
 {
     m = float2(0.0, 0.0);
 
-    // Point depth; validate adjacent coverage separately for the center pixel.
+    // The nearest depth in the 3x3 around the pixel, as the TAA shader takes it.
     uint dw, dh;
     depth_tex.GetDimensions(dw, dh);
     int2 dmax = int2(int(dw) - 1, int(dh) - 1);
@@ -126,11 +126,7 @@ c=max(0.0,c+sharp*clamp(detail,-.055,.055));
 }
 uint tw,th;source.GetDimensions(tw,th);float2 Size=float2(tw,th);float Lens=fmod(floor(layout1.z/256),128.0)*.01;float LR=fmod(floor(layout1.z/32768),256.0)*.01;float LQ=floor(layout1.z/8388608);if(Lens>0 && LR>0){float k=smoothstep(.30,.68,length(uv-.5));if(k>0){float3 accLens=c*1.5;float2 halfTex=.5/Size;int taps=LQ>.5?16:8;
 [loop] for(int j=0;j<taps;j++){float a=(j%8)*.78539816+(j>=8?.39269908:0.0);float2 off=float2(cos(a),sin(a))*2.8*k*LR*(j>=8?1.0:.52)/Size;accLens+=source.SampleLevel(linear_clamp,clamp(uv+off,halfTex,1-halfTex),0).rgb*(j>=8?.45:1.0);}
-c=lerp(c,accLens/(taps==16?13.1:9.5),.65*k*Lens);}}float powerB=floor((abs(samples)-1.0)/65536.0)*.01;
-if(powerB>0){uint bw,bh;source.GetDimensions(bw,bh);float3 gl=0;
-[unroll]for(int bi=0;bi<8;bi++){float ang=bi*.78539816;float3 bc=source.SampleLevel(linear_clamp,saturate(uv+float2(cos(ang),sin(ang))*4/float2(bw,bh)),0).rgb;
-float by=dot(bc,float3(.2126,.7152,.0722));gl+=bc*saturate((by-.65)/max(by,.001));}c+=gl*(.125*powerB);}
-return acGrade(c,fmod(floor((abs(samples)-1.0)/128.0),512.0));}
+c=lerp(c,accLens/(taps==16?13.1:9.5),.65*k*Lens);}}return acGrade(c,fmod(floor((abs(samples)-1.0)/128.0),512.0));}
 float3 disperse(float2 uv,float3 center){
     if(layout1.z<=0.0)return center;
     float2 r=uv-0.5;float ca=fmod(layout1.z,256.0)*.01;if(ca>0){
@@ -147,7 +143,7 @@ float depth_at(float2 uv,uint2 dim){
 bool motion_at(float2 uv,uint2 ms,uint2 ds,out float2 m,out bool sky){
     int2 p=clamp(int2(uv*float2(ms)),int2(0,0),int2(ms)-1);
     bool valid=decode_motion(p,m);sky=false;
-    if(sky_detect>.5 && all(ds>0u)){
+    if(sky_detect>.5){
         float2 sm;
         if(sky_motion(uv,sm)){sky=true;m=sky_enabled>.5?sm:float2(0,0);valid=sky_enabled>.5;}
     }
@@ -203,26 +199,13 @@ void main(uint3 id : SV_DispatchThreadID)
         len *= keep;
     }
 
-    // Protect thin foreground silhouettes without expanding their depth mask.
-    if(is_sky && hasDepth && len*height>0.5){
-        float4 coeff=cb6[int(layout1.x)];
-        float boundary=(coeff.x-coeff.y)/(coeff.z-coeff.w);
-        float2 stepD=1.0/float2(dw,dh);
-        float coverage=0;
-        [unroll] for(int axis=0;axis<4;axis++){
-            float2 offD=axis<2?float2(axis==0?1:-1,0):float2(0,axis==2?1:-1);
-            coverage+=step(boundary,depth_at(uv+stepD*offD,uint2(dw,dh)));
-        }
-        float fadeSky=0.5+0.125*coverage;
-        v*=fadeSky; len*=fadeSky;
-    }
     float cap=max_length;
     float limit = len > cap ? cap / len : 1.0;
     v *= limit;
     len *= limit;
 
     // Less than a pixel of motion: nothing to blur.
-    if (len * float(height) < 0.5)
+    if (len * float(height) < 1.0)
     {
         target[id.xy] = float4(defocus2(uv,disperse(uv,here.rgb)),here.a);
         return;
@@ -242,7 +225,6 @@ void main(uint3 id : SV_DispatchThreadID)
         if(any(tap<0)||any(tap>1))continue;
         float2 tm; bool ts;
         bool tv=motion_at(tap,uint2(mw,mh),uint2(dw,dh),tm,ts);
-        if(!tv || ts!=is_sky)continue;
         float compatibility=1.0;
         if(tv && valid){
             float2 neighbor=tm*size;
@@ -252,14 +234,9 @@ void main(uint3 id : SV_DispatchThreadID)
         }
         float w=compatibility*(1.0-0.9*abs(t));
         float3 color=source.SampleLevel(linear_clamp,tap,0).rgb;
-        if(is_sky){
-            float3 deltaSky=abs(color-here.rgb);
-            float diffSky=max(deltaSky.r,max(deltaSky.g,deltaSky.b));
-            w*=1.0-smoothstep(.045,.22,diffSky);
-        }
         sum+=disperse(tap,color)*w;
         total+=w;
     }
-    float3 color=lerp(center,sum/total,smoothstep(.5,1.5,len*height));
+    float3 color=sum/total;
     target[id.xy]=float4(defocus2(uv,max(0.0,color)),here.a);
 }
