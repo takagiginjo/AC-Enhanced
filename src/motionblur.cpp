@@ -866,7 +866,7 @@ static void blur_texture(ID3D11DeviceContext *ctx, ID3D11Texture2D *tex, DXGI_FO
     // Constants first, so that nothing is saved before a failure could leave.
     const float constants[16] = {strength,
                                  g_settings.limit.load(),
-                                 (g_settings.quality.load()?16.0f:8.0f)+32.0f*g_settings.sharp.load()+4096.0f*(16*acGradePreset.load()+acGradeAmount.load()/10)+262144.0f*acGlow.load(),
+                                 (g_settings.quality.load()?1.0f:-1.0f)*(1+g_settings.sharp.load()+128*(128*acGradePreset.load()+acGradeAmount.load())+65536*acGlow.load()),
                                  float(g_frame % 64),
                                  debug ? 1.0f : 0.0f,
                                  sky ? 1.0f : 0.0f,
