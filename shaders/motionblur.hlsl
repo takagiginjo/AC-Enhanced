@@ -114,7 +114,7 @@ float detail=dot(source.SampleLevel(linear_clamp,uv,0).rgb-avg,float3(.2126,.715
 c=max(0.0,c+sharp*clamp(detail,-.055,.055));
 }
 uint tw,th;source.GetDimensions(tw,th);float2 Size=float2(tw,th);float Lens=fmod(floor(layout1.z/256),128.0)*.01;float LR=fmod(floor(layout1.z/32768),256.0)*.01;float LQ=floor(layout1.z/8388608);if(Lens>0 && LR>0){float k=smoothstep(.30,.68,length(uv-.5));if(k>0){float3 accLens=c*1.5;float2 halfTex=.5/Size;int taps=LQ>.5?16:8;
-[loop] for(int j=0;j<taps;j++){float a=(j%8)*.78539816+(j>=8?.39269908:0.0);float2 off=float2(cos(a),sin(a))*2.8*k*LR*(j>=8?1.0:.52)/Size;accLens+=source.SampleLevel(linear_clamp,clamp(uv+off,halfTex,1-halfTex),0).rgb*(j>=8?.45:1.0);}
+[loop] for(int j=0;j<taps;j++){float a=j*2.39996323;float2 off=float2(cos(a),sin(a))*2.8*k*LR*sqrt((j+.5)/float(taps))/Size;accLens+=source.SampleLevel(linear_clamp,clamp(uv+off,halfTex,1-halfTex),0).rgb*(j>=8?.45:1.0);}
 c=lerp(c,accLens/(taps==16?13.1:9.5),.65*k*Lens);}}return c;}
 float3 disperse(float2 uv,float3 center){
     if(layout1.z<=0.0)return center;
@@ -206,7 +206,7 @@ void main(uint3 id : SV_DispatchThreadID)
     const int n=samples>0?16:8;
     float jitter=noise(id.xy,0)-0.5;
     float2 centerMotion=m*size;
-    float3 center=disperse(uv,here.rgb);
+    float3 center=defocus2(uv,disperse(uv,here.rgb));
     float3 sum=center*0.75; float total=0.75;
     [loop] for(int i=0;i<n;++i){
         float t=(float(i)+0.5+jitter)/float(n)-0.5;
@@ -215,17 +215,28 @@ void main(uint3 id : SV_DispatchThreadID)
         float2 tm; bool ts;
         bool tv=motion_at(tap,uint2(mw,mh),uint2(dw,dh),tm,ts);
         float compatibility=1.0;
-        if(tv && valid){
+        if(sky_detect>.5 && ts!=is_sky) compatibility=0.0;
+        else if(tv && valid){
             float2 neighbor=tm*size;
             float delta=length(neighbor-centerMotion);
             float tolerance=1.5+0.20*max(length(centerMotion),length(neighbor));
             compatibility=1.0-smoothstep(tolerance,3.0*tolerance,delta);
         }
         float w=compatibility*(1.0-0.9*abs(t));
-        float3 color=source.SampleLevel(linear_clamp,tap,0).rgb;
-        sum+=disperse(tap,color)*w;
+        // Integrate the lens disk along the shutter, without a second full kernel per tap.
+        float lensAmt=fmod(floor(layout1.z/256),128.0)*.01;
+        float radius=fmod(floor(layout1.z/32768),256.0)*.01;
+        float edge=smoothstep(.30,.68,length(tap-.5));
+        float2 q=tap;
+        if(lensAmt*radius*edge>0){
+            float a=i*2.39996323;
+            float r=sqrt((float((i*5)%n)+.5)/float(n));
+            q=saturate(tap+float2(cos(a),sin(a))*r*2.8*edge*radius*sqrt(lensAmt)/size);
+        }
+        float3 color=source.SampleLevel(linear_clamp,q,0).rgb;
+        sum+=disperse(q,color)*w;
         total+=w;
     }
     float3 color=sum/total;
-    target[id.xy]=float4(defocus2(uv,max(0.0,color)),here.a);
+    target[id.xy]=float4(max(0.0,color),here.a);
 }
