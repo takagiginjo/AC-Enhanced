@@ -80,7 +80,7 @@ static const char *SECTION = "MotionBlur";
 struct settings
 {
     std::atomic<bool> enabled{true};
-    std::atomic<int> quality{0},lens{0},lr{100},lq{1}, ca{0};
+    std::atomic<int> sharp{0},quality{1},lens{0},lr{100},lq{1}, ca{0};
     std::atomic<float> strength{1.0f}; // 0..1, 1 is the game's top setting
     std::atomic<float> scale{1.0f};    // 0..1, 1 is the game's top setting; multiplies the strength
     std::atomic<float> limit{ACMB_DEFAULT_LIMIT / 100.0f};   // longest blur, fraction of the screen height: 1, 2 or 3%
@@ -96,14 +96,15 @@ static void load_settings()
     reshade::get_config_value(nullptr, SECTION, "MotionScalePercent", scale);
     reshade::get_config_value(nullptr, SECTION, "MotionBlurLimit", limit);
     reshade::get_config_value(nullptr, SECTION, "Debug", debug);
-    int quality=0,ca=0;
+    int quality=1,ca=0;
+    int sharp=0;reshade::get_config_value(nullptr,SECTION,"DetailSharpness",sharp);g_settings.sharp=std::clamp(sharp,0,100);
     reshade::get_config_value(nullptr, SECTION, "MotionBlurQuality", quality);
     reshade::get_config_value(nullptr, SECTION, "ChromaticAberration", ca);
     g_settings.quality=std::clamp(quality,0,1);
     int lr=100,lq=1;reshade::get_config_value(nullptr,SECTION,"LensRadius",lr);reshade::get_config_value(nullptr,SECTION,"LensQuality",lq);g_settings.lr=std::clamp(lr,0,150);g_settings.lq=lq!=0;int lens=0;reshade::get_config_value(nullptr,SECTION,"PeripheralDefocus",lens);g_settings.lens=std::clamp(lens,0,100);
     g_settings.ca=std::clamp(ca,0,100);
     g_settings.enabled = enabled != 0;
-    g_settings.strength = float(std::clamp(strength, 0, 100)) / 100.0f;
+    g_settings.strength = float(std::clamp(strength, 0, 200)) / 100.0f;
     g_settings.scale = float(std::clamp(scale, 10, 100)) / 100.0f;
     g_settings.limit = float(std::clamp(limit, 1, 3)) / 100.0f;
     g_settings.debug = debug != 0;
@@ -837,7 +838,7 @@ static void blur_texture(ID3D11DeviceContext *ctx, ID3D11Texture2D *tex, DXGI_FO
     // The shutter: the two sliders, each a share of the game's top setting.
     const float strength =
         (g_settings.strength * (ACMB_MAX_BLUR / 100.0f)) * (g_settings.scale * (ACMB_MAX_SCALE / 100.0f));
-    if (strength <= 0.0f && !debug && g_settings.ca.load()==0 && !g_settings.lens.load())
+    if (strength <= 0.0f && !debug && g_settings.ca.load()==0 && !g_settings.lens.load() && !g_settings.sharp.load())
         return;
 
     ComPtr<ID3D11Device> dev;
@@ -858,7 +859,7 @@ static void blur_texture(ID3D11DeviceContext *ctx, ID3D11Texture2D *tex, DXGI_FO
     // Constants first, so that nothing is saved before a failure could leave.
     const float constants[16] = {strength,
                                  g_settings.limit.load(),
-                                 g_settings.quality.load()?16.0f:8.0f,
+                                 (g_settings.quality.load()?16.0f:8.0f)+32.0f*g_settings.sharp.load(),
                                  float(g_frame % 64),
                                  debug ? 1.0f : 0.0f,
                                  sky ? 1.0f : 0.0f,
@@ -1074,7 +1075,7 @@ static void draw_window(effect_runtime *)
     }
 
     int blur = int(std::lround(g_settings.strength * 100.0f));
-    if (ImGui::SliderInt("Motion blur intensity", &blur, 0, 100, "%d%%"))
+    if (ImGui::SliderInt("Motion blur intensity", &blur, 0, 200, "%d%%"))
     {
         g_settings.strength = float(blur) / 100.0f;
         reshade::set_config_value(nullptr, SECTION, "MotionBlurPercent", blur);
@@ -1102,6 +1103,7 @@ static void draw_window(effect_runtime *)
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Maximum full shutter streak, as a percentage of screen height. Higher values allow longer streaks.");
+    int sharp=g_settings.sharp.load();if(ImGui::SliderInt("Sharpening (%)",&sharp,0,100)){g_settings.sharp=sharp;reshade::set_config_value(nullptr,SECTION,"DetailSharpness",sharp);}
     int quality=g_settings.quality.load(),ca=g_settings.ca.load();
     if(ImGui::Combo("Motion blur quality",&quality,"Performance (8)\0Quality (16)\0")){
         g_settings.quality=quality;
