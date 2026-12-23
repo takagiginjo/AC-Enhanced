@@ -1,3 +1,10 @@
+#include <atomic>
+static std::atomic<int> acGradePreset{0};
+static std::atomic<int> acGradeAmount{100};
+static std::atomic<int> acEdgeCA{0};
+static std::atomic<int> acEdgeDefocus{0};
+int acLensValue(){return acEdgeCA.load()+128*acEdgeDefocus.load();}
+int acGradeValue(){return acGradePreset.load()?128*acGradePreset.load()+acGradeAmount.load():0;}
 // ACV DLSS
 //
 // Replaces Assassin's Creed Valhalla's TAA with NVIDIA DLSS. taa.cpp finds the
@@ -92,6 +99,10 @@ static uint32_t read_preset()
 static void load_settings()
 {
     bool enabled = true, debug = false;
+    {int z=0;reshade::get_config_value(nullptr,SECTION,"GradePreset",z);acGradePreset=std::clamp(z,0,2);}
+{int z=100;reshade::get_config_value(nullptr,SECTION,"GradeAmount",z);acGradeAmount=std::clamp(z,0,100);}
+{int z=0;reshade::get_config_value(nullptr,SECTION,"EdgeCA",z);acEdgeCA=std::clamp(z,0,100);}
+{int z=0;reshade::get_config_value(nullptr,SECTION,"EdgeDefocus",z);acEdgeDefocus=std::clamp(z,0,100);}
     int sharpness = 0;
     reshade::get_config_value(nullptr, SECTION, "Enabled", enabled);
     const uint32_t preset = read_preset();
@@ -109,7 +120,7 @@ static void load_settings()
     reshade::get_config_value(nullptr, SECTION, "MotionBlurMaxLength", blur_max);
     reshade::get_config_value(nullptr, SECTION, "MotionBlurMode", blur_mode);
     g_settings.motion_blur = blur;
-    g_settings.blur_strength = float(std::clamp(blur_strength, 0, 100)) / 100.0f;
+    g_settings.blur_strength = float(std::clamp(blur_strength, 0, 200)) / 100.0f;
     g_settings.blur_max_length = float(std::clamp(blur_max, 1, 10)) / 100.0f;
     g_settings.blur_mode = blur_mode == 1 ? 1u : 0u;
 
@@ -389,6 +400,10 @@ static void draw_window(effect_runtime *runtime)
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Auto lets DLSS choose the model NVIDIA recommends for your graphics card.");
 
+    {int z=acGradePreset.load();if(ImGui::Combo("LUT",&z,"Original\0Bleak London inspired\0Warm film\0")){acGradePreset=z;reshade::set_config_value(nullptr,SECTION,"GradePreset",z);}}
+{int z=acGradeAmount.load();if(ImGui::SliderInt("LUT intensity (%)",&z,0,100)){acGradeAmount=z;reshade::set_config_value(nullptr,SECTION,"GradeAmount",z);}}
+{int z=acEdgeCA.load();if(ImGui::SliderInt("Chromatic aberration (%)",&z,0,100)){acEdgeCA=z;reshade::set_config_value(nullptr,SECTION,"EdgeCA",z);}}
+{int z=acEdgeDefocus.load();if(ImGui::SliderInt("Peripheral defocus (%)",&z,0,100)){acEdgeDefocus=z;reshade::set_config_value(nullptr,SECTION,"EdgeDefocus",z);}}
     int sharpness = int(std::lround(g_settings.sharpness * 100.0f));
     if (ImGui::SliderInt("Sharpness", &sharpness, 0, 100, "%d%%"))
     {
@@ -427,7 +442,7 @@ static void draw_window(effect_runtime *runtime)
         ImGui::SetTooltip("Camera only leaves anything that moves on its own sharp, such as the player and the horse.");
 
     int blur_strength = int(std::lround(g_settings.blur_strength * 100.0f));
-    if (ImGui::SliderInt("Blur strength", &blur_strength, 0, 100, "%d%%"))
+    if (ImGui::SliderInt("Blur strength", &blur_strength, 0, 200, "%d%%"))
     {
         g_settings.blur_strength = float(blur_strength) / 100.0f;
         reshade::set_config_value(nullptr, SECTION, "MotionBlurStrength", blur_strength);
