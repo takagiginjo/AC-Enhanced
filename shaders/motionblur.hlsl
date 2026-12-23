@@ -85,7 +85,7 @@ bool sky_motion(float2 uv, out float2 m)
 {
     m = float2(0.0, 0.0);
 
-    // The nearest depth in the 3x3 around the pixel, as the TAA shader takes it.
+    // Point depth; validate adjacent coverage separately for the center pixel.
     uint dw, dh;
     depth_tex.GetDimensions(dw, dh);
     int2 dmax = int2(int(dw) - 1, int(dh) - 1);
@@ -147,7 +147,7 @@ float depth_at(float2 uv,uint2 dim){
 bool motion_at(float2 uv,uint2 ms,uint2 ds,out float2 m,out bool sky){
     int2 p=clamp(int2(uv*float2(ms)),int2(0,0),int2(ms)-1);
     bool valid=decode_motion(p,m);sky=false;
-    if(sky_detect>.5){
+    if(sky_detect>.5 && all(ds>0u)){
         float2 sm;
         if(sky_motion(uv,sm)){sky=true;m=sky_enabled>.5?sm:float2(0,0);valid=sky_enabled>.5;}
     }
@@ -203,13 +203,26 @@ void main(uint3 id : SV_DispatchThreadID)
         len *= keep;
     }
 
+    // Protect thin foreground silhouettes without expanding their depth mask.
+    if(is_sky && hasDepth && len*height>0.5){
+        float4 coeff=cb6[int(layout1.x)];
+        float boundary=(coeff.x-coeff.y)/(coeff.z-coeff.w);
+        float2 stepD=1.0/float2(dw,dh);
+        float coverage=0;
+        [unroll] for(int axis=0;axis<4;axis++){
+            float2 offD=axis<2?float2(axis==0?1:-1,0):float2(0,axis==2?1:-1);
+            coverage+=step(boundary,depth_at(uv+stepD*offD,uint2(dw,dh)));
+        }
+        float fadeSky=0.5+0.125*coverage;
+        v*=fadeSky; len*=fadeSky;
+    }
     float cap=max_length;
     float limit = len > cap ? cap / len : 1.0;
     v *= limit;
     len *= limit;
 
     // Less than a pixel of motion: nothing to blur.
-    if (len * float(height) < 1.0)
+    if (len * float(height) < 0.5)
     {
         target[id.xy] = float4(defocus2(uv,disperse(uv,here.rgb)),here.a);
         return;
@@ -229,6 +242,7 @@ void main(uint3 id : SV_DispatchThreadID)
         if(any(tap<0)||any(tap>1))continue;
         float2 tm; bool ts;
         bool tv=motion_at(tap,uint2(mw,mh),uint2(dw,dh),tm,ts);
+        if(!tv || ts!=is_sky)continue;
         float compatibility=1.0;
         if(tv && valid){
             float2 neighbor=tm*size;
@@ -238,9 +252,14 @@ void main(uint3 id : SV_DispatchThreadID)
         }
         float w=compatibility*(1.0-0.9*abs(t));
         float3 color=source.SampleLevel(linear_clamp,tap,0).rgb;
+        if(is_sky){
+            float3 deltaSky=abs(color-here.rgb);
+            float diffSky=max(deltaSky.r,max(deltaSky.g,deltaSky.b));
+            w*=1.0-smoothstep(.045,.22,diffSky);
+        }
         sum+=disperse(tap,color)*w;
         total+=w;
     }
-    float3 color=sum/total;
+    float3 color=lerp(center,sum/total,smoothstep(.5,1.5,len*height));
     target[id.xy]=float4(defocus2(uv,max(0.0,color)),here.a);
 }
