@@ -61,7 +61,7 @@ static void overlay(effect_runtime*){
  bleak_changed|=ImGui::SliderInt("CA (pixels x100)",&bc,0,300);
  bleak_changed|=ImGui::Combo("LUT input",&bdm,bleak_domains,2);
  if(bleak_changed){bleak::lr=lr;bleak::lq=lq;bleak::lens=lensPct;bleak::preset=bp;bleak::intensity=bi;bleak::ca=bc;bleak::domain=bdm;changed=true;}
- ImGui::TextDisabled("Requires BleakLondon.rgba beside the addon; restart after installing.");
+ ImGui::TextDisabled(bleak::atlas.Get()?"External Bleak London LUT active":"Built-in fallback; install BleakLondon.rgba and restart for original LUTs.");
  if(changed)save();
  ImGui::RadioButton("Normal",&debug,0); ImGui::SameLine();
  ImGui::RadioButton("Velocity",&debug,1); ImGui::SameLine();
