@@ -1,3 +1,5 @@
+extern int acLensValue();
+extern int acGradeValue();
 #include "passes.h"
 
 #include <downsample.h>
@@ -347,12 +349,13 @@ void passes::finish(ID3D12GraphicsCommandList *list, float sharpness, bool hdr, 
                     const blur_settings &blur_request)
 {
     ID3D12Resource *result = _output;
-    if (sharpness > 0.0f)
+    const int lensValue=acLensValue(),gradeValue=acGradeValue();
+    if (sharpness > 0.0f || lensValue || gradeValue)
     {
         const D3D12_RESOURCE_BARRIER readable =
             transition(_output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         list->ResourceBarrier(1, &readable);
-        const float constants[4] = {sharpness, hdr ? 1.0f : 0.0f, 0.0f, 0.0f};
+        const float constants[4] = {sharpness, hdr ? 1.0f : 0.0f, float(lensValue), float(gradeValue)};
         dispatch(list, _rcas, constants, 4, _output, _sharpened, _color_format, _output_width, _output_height);
         const D3D12_RESOURCE_BARRIER back =
             transition(_output, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
