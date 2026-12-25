@@ -1,0 +1,70 @@
+name: Archive verified game mod artifacts
+on:
+  push:
+    branches: [maintenance/release-archive-20261225]
+    paths: ['.github/workflows/archive-verified-artifacts.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PLAN: '[{"branch":"ac3-remastered","sha":"191cabe2d36af857ceef7b7f21de83250512160c","artifacts":[{"id":17425560428,"name":"motionblur","size":109203,"expired":false,"run":50771663362}],"title":"ac3 remastered"},{"branch":"black-flag","sha":"26a15846ce3bd6dc811471cbfd4e95a58b1ce3f9","artifacts":[{"id":17425316663,"name":"AC4MotionBlur-v0.2","size":65006,"expired":false,"run":50772209807}],"title":"black flag"},{"branch":"black-flag-resynced","sha":"1d3b949f7196baa42b47a5a0ee64650944d83cd5","artifacts":[{"id":17434420984,"name":"BlackFlagResynced-Atmosphere-v0.6-EXPERIMENTAL","size":9086143,"expired":false,"run":50791516374}],"title":"black flag resynced"},{"branch":"origins-odyssey","sha":"14103648c87ab47c230a8d53beb7d6752209f8a7","artifacts":[{"id":17653922654,"name":"AC-Origins-Odyssey-VectorMotionBlur-v9.4","size":236871,"expired":false,"run":51314199658}],"title":"origins odyssey"},{"branch":"unity-syndicate","sha":"cd2553802e518bdd46c097721f2865c4fedc7f51","artifacts":[{"id":17640667561,"name":"ACUnity-Enhanced-v0.2.5-optimized","size":63499,"expired":false,"run":51281058004},{"id":17641280483,"name":"motionblur","size":228389,"expired":false,"run":51281057962}],"title":"unity syndicate"},{"branch":"valhalla","sha":"2b0e5afe9d2d188e40ca4ca918439aadb3673a00","artifacts":[{"id":17641495308,"name":"acvdlss-build","size":285761,"expired":false,"run":51281920174}],"title":"valhalla"}]'
+    steps:
+      - name: Verify and publish experimental releases
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, json, subprocess, pathlib, tempfile, zipfile, io, hashlib, re
+          repo = os.environ['GITHUB_REPOSITORY']
+          plan = json.loads(os.environ['PLAN'])
+          def gh(*args): return subprocess.check_output(['gh', *args])
+          def info(*args): return json.loads(gh(*args))
+          def safe_zip(z, depth=0):
+              if depth > 3: raise ValueError('Archive nesting exceeds limit')
+              for item in z.infolist():
+                  name = item.filename.replace('\\', '/')
+                  if name.startswith('/') or '..' in name.split('/'): raise ValueError('Invalid archive path')
+                  if item.is_dir(): continue
+                  if pathlib.PurePosixPath(name).suffix.lower() in ('.exe','.xex','.iso','.pak','.forge','.big','.rpf','.rom','.xci','.nsp'):
+                      raise ValueError('Executable game/asset format not permitted in release: '+name)
+                  if name.lower().endswith('.zip'):
+                      if item.file_size > 150*1024*1024: raise ValueError('Nested archive too large')
+                      with zipfile.ZipFile(io.BytesIO(z.read(item))) as nested: safe_zip(nested, depth+1)
+              if z.testzip(): raise ValueError('Damaged artifact ZIP')
+          errors = []
+          for p in plan:
+              try:
+                  with tempfile.TemporaryDirectory() as work:
+                      assets = []
+                      for a in p['artifacts']:
+                          meta = info('api', f'/repos/{repo}/actions/artifacts/{a["id"]}')
+                          run = meta['workflow_run']
+                          if meta['expired'] or meta['name'] != a['name'] or run['head_sha'] != p['sha'] or run['id'] != a['run']:
+                              raise ValueError('Artifact identity changed')
+                          wf = info('api', f'/repos/{repo}/actions/runs/{a["run"]}')
+                          if wf['conclusion'] != 'success': raise ValueError('Build was not successful')
+                          fn = pathlib.Path(work) / (a['name']+'.zip')
+                          with fn.open('wb') as out: subprocess.run(['gh','api',f'/repos/{repo}/actions/artifacts/{a["id"]}/zip'],stdout=out,check=True)
+                          with zipfile.ZipFile(fn) as z: safe_zip(z)
+                          digest = meta.get('digest')
+                          if digest and digest.startswith('sha256:') and hashlib.sha256(fn.read_bytes()).hexdigest() != digest[7:]:
+                              raise ValueError('Artifact digest mismatch')
+                          assets.append(str(fn))
+                      tag = 'enhanced-'+re.sub(r'[^a-zA-Z0-9-]', '-', p['branch'])+'-'+p['sha'][:7]
+                      notes = 'Experimental build(s) archived from successful Actions runs. Source commit: '+p['sha']+'\\n\\n'+'\\n'.join(f'- {a["name"]}: https://github.com/{repo}/actions/runs/{a["run"]}' for a in p['artifacts'])+'\\n\\nCompilation verified; gameplay and compatibility are experimental. Follow the relevant branch installation instructions and license notices.'
+                      exists = subprocess.run(['gh','release','view',tag,'--repo',repo],capture_output=True).returncode==0
+                      if not exists: subprocess.run(['gh','release','create',tag,*assets,'--repo',repo,'--target',p['sha'],'--title',p['title']+' Enhanced Experimental','--notes',notes,'--prerelease'],check=True)
+                      v=info('release','view',tag,'--repo',repo,'--json','url,assets,isPrerelease')
+                      expected={pathlib.Path(x).name for x in assets}
+                      if not expected.issubset({x['name'] for x in v['assets']}): raise ValueError('Missing release asset')
+                      print('Verified release:',v['url'],flush=True)
+              except Exception as e:
+                  print('SKIPPED', p['branch'], str(e), flush=True)
+                  errors.append(p['branch'])
+          if errors: raise SystemExit('Some releases were not created: '+', '.join(errors))
+          PY
