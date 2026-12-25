@@ -1,24 +1,41 @@
-# Assassin’s Creed Enhanced
+# Assassin's Creed Enhanced
 
-PC graphics mods for Assassin’s Creed. **Choose a game below** to open its source branch. These are separate builds, not a single installer. Experimental branches may differ from published packages.
+## Introduction
 
-## Supported games and development builds
+Optional PC graphical enhancements across the supported Assassin's Creed titles. Each game uses its own rendering path and artifact; no universal installer.
 
-| Game | Graphics enhancements |
+| Supported game | Graphics enhancements |
 | --- | --- |
-| [III Remastered](https://github.com/takagiginjo/AC-Enhanced/tree/ac3-remastered) | Centered camera and per-object blur uses the game’s velocity data. |
-| [IV: Black Flag](https://github.com/takagiginjo/AC-Enhanced/tree/black-flag) | The original 32-bit port preserves the native mask and adds live blur length, intensity and thin-geometry recovery. |
-| [Black Flag Resynced](https://github.com/takagiginjo/AC-Enhanced/tree/black-flag-resynced) | Adjust tone mapping and lens effects. Experimental ambient occlusion and contact shadows add depth around nearby surfaces. |
-| [Unity](https://github.com/takagiginjo/AC-Enhanced/tree/unity-syndicate) | DLAA smooths edges. Vector blur uses character masking, with optional Bleak London grading and lens effects. |
-| [Syndicate](https://github.com/takagiginjo/AC-Enhanced/tree/unity-syndicate) | Character-aware motion blur and DLAA, plus controls for fog, bloom, vignette and chromatic aberration. |
-| [Origins](https://github.com/takagiginjo/AC-Enhanced/tree/origins-odyssey) | Vector motion blur for camera pans and moving objects, with separate lens defocus and color fringing. |
-| [Odyssey](https://github.com/takagiginjo/AC-Enhanced/tree/origins-odyssey) | The shared Origins/Odyssey port combines velocity-based blur with independent defocus and chromatic aberration. |
-| [Valhalla](https://github.com/takagiginjo/AC-Enhanced/tree/valhalla) | Replaces native TAA with NVIDIA DLSS on RTX hardware. |
+| [III Remastered](https://github.com/takagiginjo/AC-Enhanced/tree/ac3-remastered) | Camera and per-object vector motion blur. |
+| [IV: Black Flag (original)](https://github.com/takagiginjo/AC-Enhanced/tree/black-flag) | 32-bit native-style blur with adjustable length, intensity and thin-geometry recovery. |
+| [Black Flag Resynced](https://github.com/takagiginjo/AC-Enhanced/tree/black-flag-resynced) | Separate camera/object motion-blur gains, fog, adjustable native contact shadows, GTAO, lens controls and RenoDX-based grading. |
+| [Unity](https://github.com/takagiginjo/AC-Enhanced/tree/unity-syndicate) | Experimental native DLAA, character-aware blur and lens/colour adjustments. |
+| [Syndicate](https://github.com/takagiginjo/AC-Enhanced/tree/unity-syndicate) | DLAA and character-aware vector blur, fog, bloom, vignette, CA and defocus. |
+| [Origins](https://github.com/takagiginjo/AC-Enhanced/tree/origins-odyssey) | Adaptive camera/object blur, independent lens defocus and chromatic aberration. |
+| [Odyssey](https://github.com/takagiginjo/AC-Enhanced/tree/origins-odyssey) | Adaptive camera/object blur, independent lens defocus and chromatic aberration. |
+| [Valhalla](https://github.com/takagiginjo/AC-Enhanced/tree/valhalla) | NVIDIA DLSS replacement of native TAA on supported RTX hardware. |
 
-## Choosing a build
+Features vary by branch and build; successful compilation does not imply in-game validation. Experimental effects may need adjustment or fallback to native rendering.
 
-Check the selected branch for requirements, then open [Actions](https://github.com/takagiginjo/AC-Enhanced/actions) and match the workflow and branch to your game. A successful run may have a downloadable artifact. Do not mix files from different titles.
+## How to install
 
-**Vector motion blur** uses motion vectors to blur moving objects independently of camera movement. Rejection limits how much neighboring surfaces bleed into each other. Where available, start with **Performance (8 samples)** and compare **Quality (16 samples)** on the same scene.
+1. Back up your existing mod files and configuration. Close the game.
+2. Download the package for your exact game and branch from [Releases](../../releases) or a successful [Actions build](../../actions). Extract the archive; do not install probe/debug artifacts.
+3. Install [ReShade 6.8 with full add-on support](https://github.com/crosire/reshade/releases/tag/v6.8.0), where the selected package requires it. Only use add-ons where permitted (offline/single-player recommended).
+4. Follow the game's package instructions for the exact directory. Remove previous versions of the same addon; preserve any required companion folders and DLLs. Only install the game-specific binary.
+5. Launch and open the ReShade overlay (Home by default). Verify that the mod's panel appears before enabling effects.
 
-Black Flag and Black Flag Resynced use different rendering paths. Choose the branch for your edition.
+An RTX GPU and a compatible separately obtained NVIDIA runtime are required for DLSS/DLAA, where offered; they are not requirements for standalone effects unless the selected build specifically says so.
+
+Black Flag original: use the 32-bit `AC4MotionBlur.addon32` beside `AC4BFSP.exe`. III Remastered, Origins and Odyssey use their game-specific `.addon64` beside the executable. Resynced uses the combined package (both add-ons and `BlackFlagAtmosphere-DXC/`), not the old standalone RenoDX addon. Valhalla requires its own runtime DLL. Keep the native game motion-blur pass enabled where the package requires it.
+
+## Menus and sliders
+
+Vector Motion Blur: shutter, intensity and rejection; 8/16 samples on adaptive versions. Lens/lighting: CA, defocus, vignette and bloom where implemented. Resynced exposes separate GTAO/contact-shadow and color panels. Valhalla has an ACV DLSS panel. Not all menus apply to every title. Start with neutral lens settings and the lower sample preset where offered.
+
+## Acknowledgements
+
+Special thanks to [RenoDX](https://github.com/clshortfuse/renodx) for the Black Flag Resynced color module and to the original Valhalla DLSS project's contributors. The original Valhalla source attribution is preserved on its source branch.
+
+Thanks to [crosire and the ReShade contributors](https://github.com/crosire/reshade) and the maintainers of the underlying SDKs. Custom rendering and testing by the Enhanced project, with AI-assisted development. All upstream credits and license notices remain applicable. Unofficial community mods.
+
